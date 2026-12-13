@@ -377,6 +377,8 @@ export function sanitizeSave(raw: unknown): SaveData {
     language,
     unlockedAbilities,
     daily,
+    // Players who already progressed past stage 1 skip the first-time welcome
+    seenGuide: r.seenGuide === true || unlockedStage > 1,
   };
 
   sanitized.unlockedHats = getUnlockedHats(sanitized);

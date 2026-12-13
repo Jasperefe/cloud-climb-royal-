@@ -248,6 +248,9 @@
     }
 
     .guide-panel { max-width: 640px; }
+    .guide-welcome { border-top: 2px dashed rgba(30, 41, 66, 0.2); padding-top: 10px; margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+    .guide-welcome-text { font-size: 13px; color: var(--ink-soft); margin: 0; }
+    .guide-start-btn { font-size: 19px; padding: 12px 16px; }
     .guide-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
     .guide-tab {
       border: 2.5px solid var(--ink); border-radius: 13px; background: #fff; color: var(--ink);
@@ -2589,11 +2592,12 @@
     <div id="guide-modal" class="panel-backdrop hidden interactive">
       <div class="vec-panel guide-panel">
         <div class="panel-header">
-          <div class="panel-header-left"><h2 class="panel-title">📖 HOW TO PLAY</h2></div>
+          <div class="panel-header-left"><h2 id="guide-title" class="panel-title">📖 HOW TO PLAY</h2></div>
           <button id="guide-close-btn" class="vec-btn btn-coral icon-btn" aria-label="Close">✕</button>
         </div>
         <div id="guide-tabs" class="guide-tabs"></div>
         <div id="guide-body" class="guide-body"></div>
+        <div id="guide-welcome" class="guide-welcome hidden"></div>
       </div>
     </div>
 

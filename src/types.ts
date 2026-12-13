@@ -790,6 +790,8 @@ export interface SaveData {
   language: LanguageCode;
   unlockedAbilities: AbilityId[];
   daily: DailyProgress;
+  /** True once the first-time How to Play welcome has been shown. */
+  seenGuide?: boolean;
 }
 
 export const DEFAULT_SAVE: SaveData = {

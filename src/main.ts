@@ -260,6 +260,7 @@ class CloudClimbGame {
 
     this.enterLobby(true);
     this.timer.reset();
+    this.maybeShowWelcome();
     this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -395,6 +396,21 @@ class CloudClimbGame {
         t(this.save.language, 'bannerStageStart', { id: def.id, name: stageName.toUpperCase() }),
         1350,
       );
+    }
+    // First-timer control reminders on Stage 1 until it has been cleared once
+    if (def.id === 1 && !this.save.stageStars[1]) {
+      const touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+      const tips = touch
+        ? ['🕹️ MOVE · ⬆️ JUMP', '💨 DASH · 👑 GET THE CROWN!']
+        : ['WASD MOVE · SPACE JUMP', 'SHIFT DASH · 👑 GET THE CROWN!'];
+      const stageAtStart = this.currentStageId;
+      tips.forEach((tip, i) => {
+        window.setTimeout(() => {
+          if (this.screen === 'playing' && this.currentStageId === stageAtStart && !this.paused) {
+            this.ui.showBanner(tip, 2600);
+          }
+        }, 1700 + i * 3000);
+      });
     }
     this.audio.playCountdown(true);
     this.syncWindowState();
@@ -1725,6 +1741,23 @@ class CloudClimbGame {
     this.timer.update(performance.now());
     this.timer.getDelta();
     if (this.screen === 'playing') this.enableGameplayTouchControls();
+  }
+
+  /** First launch: open the guide in welcome mode with a button that jumps straight into Stage 1. */
+  private maybeShowWelcome(): void {
+    if (this.save.seenGuide) return;
+    const markSeen = (): void => {
+      if (this.save.seenGuide) return;
+      this.save.seenGuide = true;
+      persistSaveData(this.save);
+    };
+    this.guide.open(markSeen, {
+      onStart: () => {
+        markSeen();
+        this.audio.unlock();
+        this.startMission(1);
+      },
+    });
   }
 
   private bindPauseMenu(): void {

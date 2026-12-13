@@ -25,7 +25,7 @@ const section = (title: string, rows: string): string =>
 
 function basics(touch: boolean): string {
   const controls = touch
-    ? row('🕹️', 'Move', 'Use the on-screen D-pad') +
+    ? row('🕹️', 'Move', 'Use the on-screen movement pad (bottom left)') +
       row('⬆️', 'Jump', 'Tap Jump. Tap again in the air if you have Sky Hop') +
       row('💨', 'Dash', 'Tap Dash for a quick burst forward') +
       row('👆', 'Camera', 'Drag anywhere on the screen')
@@ -133,6 +133,8 @@ export class GuideController {
   private body = document.getElementById('guide-body')!;
   private active: TabId = 'basics';
   private onClose: (() => void) | null = null;
+  private welcomeEl = document.getElementById('guide-welcome')!;
+  private titleEl = document.getElementById('guide-title')!;
 
   constructor(
     private getLang: () => LanguageCode,
@@ -157,8 +159,30 @@ export class GuideController {
     return !this.modal.classList.contains('hidden');
   }
 
-  public open(onClose?: () => void): void {
+  /**
+   * @param welcome First-time mode: friendly title and a big "Let's climb" button that calls onStart.
+   */
+  public open(onClose?: () => void, welcome?: { onStart: () => void }): void {
     this.onClose = onClose ?? null;
+    this.active = 'basics';
+    this.titleEl.textContent = welcome ? '👋 WELCOME, CLIMBER!' : '📖 HOW TO PLAY';
+    this.welcomeEl.classList.toggle('hidden', !welcome);
+    this.welcomeEl.innerHTML = '';
+    if (welcome) {
+      const intro = document.createElement('p');
+      intro.className = 'guide-welcome-text';
+      intro.textContent = 'Climb floating sky towers, dodge hazards and grab the crown at the top! Here is everything you need. You can reopen this guide any time with the ❓ button.';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'vec-btn btn-mint guide-start-btn';
+      go.textContent = "▶ LET'S CLIMB! (STAGE 1)";
+      go.addEventListener('click', () => {
+        this.onClick();
+        this.close();
+        welcome.onStart();
+      });
+      this.welcomeEl.append(intro, go);
+    }
     this.render();
     this.modal.classList.remove('hidden');
     (this.tabsEl.querySelector('button') as HTMLButtonElement | null)?.focus();
