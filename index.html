@@ -247,6 +247,27 @@
       box-shadow: 0 4px 0 var(--ink);
     }
 
+    .guide-panel { max-width: 640px; }
+    .guide-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+    .guide-tab {
+      border: 2.5px solid var(--ink); border-radius: 13px; background: #fff; color: var(--ink);
+      font-family: inherit; font-weight: 800; font-size: 12px; padding: 6px 2px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;
+    }
+    .guide-tab span:first-child { font-size: 18px; }
+    .guide-tab.active { background: linear-gradient(180deg, #56ccf9 0%, #0ea5e9 100%); color: #fff; }
+    .guide-body { overflow-y: auto; min-height: 0; flex: 1; padding-right: 4px; }
+    .guide-section { margin-bottom: 12px; }
+    .guide-h { font-size: 16px; margin: 6px 0 6px; color: var(--ink); }
+    .guide-row { display: flex; gap: 10px; align-items: flex-start; padding: 7px 4px; border-bottom: 1.5px dashed rgba(30, 41, 66, 0.15); }
+    .guide-icon { font-size: 22px; width: 30px; text-align: center; flex-shrink: 0; }
+    .guide-row-title { font-weight: 800; font-size: 14px; color: var(--ink); }
+    .guide-row-text { font-size: 13px; color: var(--ink-soft); line-height: 1.35; }
+    .guide-muted { font-size: 12px; opacity: 0.8; }
+    .guide-note { font-size: 12.5px; color: var(--ink-soft); margin: 6px 4px; }
+    @media (max-width: 520px) {
+      .guide-tab span:last-child { font-size: 10px; }
+    }
     .pause-panel { max-width: 340px; }
     .pause-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
     .pause-actions .vec-btn { font-size: 20px; padding: 12px 18px; }
@@ -2382,6 +2403,7 @@
               <span style="font-size:11px;">▾</span>
             </button>
           </div>
+          <button id="title-guide-btn" class="vec-btn btn-cream icon-btn" title="How to play" aria-label="How to play">❓</button>
           <button id="title-emote-btn" class="vec-btn btn-gold icon-btn" title="Emote (C)" aria-label="Emote">🎉</button>
           <button id="title-mute-btn" class="vec-btn btn-cream icon-btn" aria-label="Toggle Mute">🔊</button>
         </div>
@@ -2499,6 +2521,7 @@
         <div class="pause-actions">
           <button id="pause-resume-btn" class="vec-btn btn-mint">▶ RESUME</button>
           <button id="pause-restart-btn" class="vec-btn btn-sky">↻ RESTART</button>
+          <button id="pause-guide-btn" class="vec-btn btn-gold">📖 GUIDE</button>
           <button id="pause-home-btn" class="vec-btn btn-cream">⌂ HOME</button>
         </div>
       </div>
@@ -2561,6 +2584,16 @@
         <div id="result-stars" class="stars-row hidden"></div>
         <div id="result-podium" class="podium-list hidden"></div>
         <div id="result-actions" class="result-actions"></div>
+      </div>
+    </div>
+    <div id="guide-modal" class="panel-backdrop hidden interactive">
+      <div class="vec-panel guide-panel">
+        <div class="panel-header">
+          <div class="panel-header-left"><h2 class="panel-title">📖 HOW TO PLAY</h2></div>
+          <button id="guide-close-btn" class="vec-btn btn-coral icon-btn" aria-label="Close">✕</button>
+        </div>
+        <div id="guide-tabs" class="guide-tabs"></div>
+        <div id="guide-body" class="guide-body"></div>
       </div>
     </div>
 

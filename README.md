@@ -33,7 +33,7 @@ Each climber has one ability, unlocked by reaching a stage. Unlocks land right b
 
 ## Controls
 Move: WASD / arrows · Jump: Space · Dash: Shift / E · Emote: C · Restart: R · Pause: Esc / P / gamepad Start.
-Menus work with arrow keys + Enter, or a gamepad (D-pad, A, B).
+Menus work with arrow keys + Enter, or a gamepad (D-pad, A, B). Tap ❓ on the title screen (or 📖 Guide in the pause menu) for the in-game How to Play guide.
 
 ## Build
 ```

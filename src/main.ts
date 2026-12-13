@@ -51,6 +51,7 @@ import {
 } from './physics';
 import { WorldRenderer } from './world';
 import { initMenuNavigation } from './menunav';
+import { GuideController } from './guide';
 import { getArenaTheme } from './arenas';
 import { UIController } from './ui';
 import { getAbilityName, getArenaName, getDailyChallengeTitle, getGliderName, getHatName, getStageName, t } from './i18n';
@@ -229,6 +230,16 @@ class CloudClimbGame {
     this.ui.syncSaveUI(this.save);
     this.bindInput();
     this.bindPauseMenu();
+    this.guide = new GuideController(() => this.save.language, () => this.audio.playClick());
+    document.getElementById('title-guide-btn')!.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playClick();
+      this.guide.open(() => (document.getElementById('title-guide-btn') as HTMLButtonElement).focus());
+    });
+    document.getElementById('pause-guide-btn')!.addEventListener('click', () => {
+      this.audio.playClick();
+      this.guide.open(() => (document.getElementById('pause-guide-btn') as HTMLButtonElement).focus());
+    });
     initMenuNavigation(() => this.screen === 'playing' && !this.paused);
     this.registerWindowHandle();
     this.initAsync();
@@ -1682,6 +1693,7 @@ class CloudClimbGame {
   }
 
   private pauseModal = document.getElementById('pause-modal')!;
+  private guide!: GuideController;
   private startBtnWasDown = false;
 
   private togglePause(): void {
@@ -1698,6 +1710,7 @@ class CloudClimbGame {
     document.getElementById('pause-title')!.textContent = t(lang, 'pauseTitle');
     document.getElementById('pause-resume-btn')!.textContent = t(lang, 'pauseResume');
     document.getElementById('pause-restart-btn')!.textContent = t(lang, 'pauseRestart');
+    document.getElementById('pause-guide-btn')!.textContent = '📖 ' + t(lang, 'guideTitle');
     document.getElementById('pause-home-btn')!.textContent = t(lang, 'pauseHome');
     this.pauseModal.classList.remove('hidden');
     setTouchGamepad(false);
