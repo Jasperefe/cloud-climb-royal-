@@ -5412,9 +5412,10 @@ export class WorldRenderer {
     vis.wingLeft = null;
     vis.wingRight = null;
     vis.orbitCharm = null;
-    vis.orbitAxis = idx === 5 ? 'z' : 'y';
+    const modelIdx = skin.modelIndex ?? idx;
+    vis.orbitAxis = modelIdx === 5 ? 'z' : 'y';
 
-    const template = this.climberTemplates[idx] ?? this.climberTemplate;
+    const template = this.climberTemplates[modelIdx] ?? this.climberTemplate;
     if (template) {
       const model = template.clone(true);
       const matCache = new Map<THREE.Material, THREE.Material>();
@@ -5427,6 +5428,16 @@ export class WorldRenderer {
             cloned = origMat.clone();
             const name = origMat.name || '';
             cloned.envMapIntensity = 1.25;
+            if (skin.armorTint && /^Mat_(Armor|Suit)_|^Mat_Glow_(Pack|Eye|Brow)$/.test(name)) {
+              // Shared-model skins get their own outfit color while keeping the model's shading
+              const hsl = { h: 0, s: 0, l: 0 };
+              cloned.color.getHSL(hsl);
+              const tintHsl = { h: 0, s: 0, l: 0 };
+              new THREE.Color(skin.armorTint).getHSL(tintHsl);
+              const isGlow = name.startsWith('Mat_Glow_');
+              cloned.color.setHSL(tintHsl.h, tintHsl.s, isGlow ? 0.55 : Math.min(0.62, Math.max(0.22, hsl.l)));
+              if (isGlow) cloned.emissive = new THREE.Color().setHSL(tintHsl.h, tintHsl.s, 0.5);
+            }
 
             if (name === 'Mat_EyeDark') {
               cloned.roughness = 0.05;
@@ -5511,7 +5522,7 @@ export class WorldRenderer {
         4: [],
         5: ['WizardHat'],
       };
-      for (const partName of replaceableBySkin[idx] ?? []) {
+      for (const partName of replaceableBySkin[modelIdx] ?? []) {
         const obj = model.getObjectByName(partName);
         if (obj) vis.defaultHeadParts.push(obj);
       }
@@ -5594,8 +5605,9 @@ export class WorldRenderer {
     };
 
     if (vis.head) {
-      const baseY = headMountY[vis.skinId] ?? 0.64;
-      const baseZ = headMountZ[vis.skinId] ?? -0.01;
+      const mountIdx = SKINS[vis.skinId]?.modelIndex ?? vis.skinId;
+      const baseY = headMountY[mountIdx] ?? 0.64;
+      const baseZ = headMountZ[mountIdx] ?? -0.01;
       // Snug fit adjustment for curved headband / cap hats
       const yOffset = hatId === 'propeller_cap' ? -0.045 : hatId === 'bunny_ears' ? -0.015 : 0;
       rig.root.position.set(0, baseY + yOffset, baseZ);

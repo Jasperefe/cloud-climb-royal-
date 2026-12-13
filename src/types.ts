@@ -57,7 +57,8 @@ export type AbilityId =
   | 'cloud_glide'
   | 'spring_boots'
   | 'star_magnet'
-  | 'lava_bounce';
+  | 'lava_bounce'
+  | 'storm_anchor';
 
 export interface SkinDef {
   id: number;
@@ -71,7 +72,11 @@ export interface SkinDef {
   abilityId: AbilityId;
   abilityIcon: string;
   abilityAccent: string;
-  abilityUnlockStage: number; // Mission Stage milestone (1..100)
+  abilityUnlockStage: number; // Mission Stage milestone (1..160)
+  /** Reuse another climber's 3D model (index into climber_N.glb). Defaults to the skin id. */
+  modelIndex?: number;
+  /** Recolor the model's armor/outfit materials for skins that share a model. */
+  armorTint?: string;
 }
 
 export const SKINS: SkinDef[] = [
@@ -87,7 +92,8 @@ export const SKINS: SkinDef[] = [
     abilityId: 'sky_hop',
     abilityIcon: '🪽',
     abilityAccent: '#38bdf8',
-    abilityUnlockStage: 65,
+    // Double jump: ready for the wide gaps of Starlight Observatory (61-80)
+    abilityUnlockStage: 60,
   },
   {
     id: 1,
@@ -129,7 +135,8 @@ export const SKINS: SkinDef[] = [
     abilityId: 'spring_boots',
     abilityIcon: '🌀',
     abilityAccent: '#fbbf24',
-    abilityUnlockStage: 35,
+    // Higher jump: the Sunset Citadel's tall ledges (21-40)
+    abilityUnlockStage: 30,
   },
   {
     id: 4,
@@ -157,7 +164,25 @@ export const SKINS: SkinDef[] = [
     abilityId: 'lava_bounce',
     abilityIcon: '🔥',
     abilityAccent: '#fb7185',
-    abilityUnlockStage: 80,
+    // Lava rescue: unlocked right before the Neon Lava Spire (41-60)
+    abilityUnlockStage: 40,
+  },
+  {
+    id: 6,
+    name: 'Storm Anchor',
+    bodyColor: '#0f766e',
+    hatPrimary: '#134e4a',
+    hatAccent: '#facc15',
+    hatIndex: 1,
+    icon: '⚓',
+    unlockStars: 150,
+    abilityId: 'storm_anchor',
+    abilityIcon: '⚓',
+    abilityAccent: '#2dd4bf',
+    // Knockback resistance: earned by finishing the classic campaign, built for stages 101-160
+    abilityUnlockStage: 100,
+    modelIndex: 1,
+    armorTint: '#14b8a6',
   },
 ];
 
@@ -426,12 +451,13 @@ function buildMissionStageDef(id: number): MissionStageDef {
         : arenaId === 'candy_bounce_kingdom'
           ? 'candy'
           : undefined;
-  // Classic stages 1..100 keep their original curve. Expansion arenas each ramp from
-  // mid (0.5) to hard (0.9) inside their own 20 stages, since their signature rule adds challenge.
-  const localIdx = (level - 1) % LEVELS_PER_ARENA; // 0..19
-  const tNorm = signature
-    ? 0.5 + (localIdx / (LEVELS_PER_ARENA - 1)) * 0.4
-    : (level - 1) / (CLASSIC_MISSION_LEVELS - 1); // 0.0 .. 1.0
+  // Classic stages 1..100 ramp the shared geometry curve from 0 to 1. Expansion stages (101+)
+  // start at the classic maximum and keep getting harder through `expansionT`, which raises
+  // tower length, hazard speeds and lava pace on top of each arena's signature rule.
+  const tNorm = signature ? 1 : (level - 1) / (CLASSIC_MISSION_LEVELS - 1); // 0.0 .. 1.0
+  const expansionT = signature
+    ? (level - CLASSIC_MISSION_LEVELS - 1) / (TOTAL_MISSION_LEVELS - CLASSIC_MISSION_LEVELS - 1)
+    : 0; // 0.0 at stage 101 .. 1.0 at stage 160
   // Brisk early-to-mid difficulty ramp so every stage feels noticeably harder than the previous one
   const tCurve = Math.pow(tNorm, 0.78);
   const isBossLevel = level % 10 === 0;
@@ -440,20 +466,20 @@ function buildMissionStageDef(id: number): MissionStageDef {
   let objectiveType: MissionObjectiveType;
   if (level === 1) {
     objectiveType = 'time_trial';
-  } else if (level === 2 || level === 8) {
+  } else if (level === 2 || level === 8 || level === 101) {
     // Stage 8 unlocks Star Magnet -> Star Collector showcase!
     objectiveType = 'star_collector';
-  } else if (level === 3 || level === 80) {
-    // Stage 80 unlocks Lava Bounce -> Rising Lava showcase!
+  } else if (level === 3 || level === 40) {
+    // Stage 40 unlocks Lava Bounce -> Rising Lava showcase!
     objectiveType = 'rising_lava';
-  } else if (level === 4 || level === 35) {
-    // Stage 35 unlocks Spring Boots -> High-ledge Checkpoint Gauntlet!
+  } else if (level === 4 || level === 30) {
+    // Stage 30 unlocks Spring Boots -> High-ledge Checkpoint Gauntlet!
     objectiveType = 'checkpoint_gauntlet';
   } else if (level === 20) {
     // Stage 20 unlocks Turbo Dash -> High-speed Boss Time Trial!
     objectiveType = 'time_trial';
-  } else if (level === 5 || level === 50 || level === 65 || isBossLevel || level % 5 === 0) {
-    // Stage 50 (Cloud Glide) & Stage 65 (Sky Hop) -> Grand Cosmic Crown climbs!
+  } else if (level === 5 || level === 50 || level === 60 || isBossLevel || level % 5 === 0) {
+    // Stage 50 (Cloud Glide), 60 (Sky Hop) & 100 (Storm Anchor) -> Grand Cosmic Crown climbs!
     objectiveType = 'cosmic_crown';
   } else {
     const cycle: MissionObjectiveType[] = [
@@ -477,7 +503,16 @@ function buildMissionStageDef(id: number): MissionStageDef {
             : '👑';
 
   // Smoothly escalating tower height (18 steps at Lv1 -> 72 steps at Lv100, +3 on boss levels)
-  const baseSteps = Math.round(18 + tNorm * 51 + (isBossLevel ? 3 : 0));
+  // Tower length never shrinks from one stage to the next: boss stages add +3 steps and the
+  // stages after a boss hold that height until the normal curve catches up.
+  const rawSteps = (lv: number): number =>
+    lv > CLASSIC_MISSION_LEVELS
+      ? 69 + Math.round(((lv - CLASSIC_MISSION_LEVELS - 1) / (TOTAL_MISSION_LEVELS - CLASSIC_MISSION_LEVELS - 1)) * 15)
+      : Math.round(18 + ((lv - 1) / (CLASSIC_MISSION_LEVELS - 1)) * 51);
+  const prevBoss = Math.floor((level - 1) / 10) * 10;
+  const baseSteps = isBossLevel
+    ? rawSteps(level) + 3
+    : Math.max(rawSteps(level), prevBoss >= 10 ? rawSteps(prevBoss) + 3 : 0);
   const stepDy = Number((1.38 + tCurve * 0.56).toFixed(3)); // 1.38 -> 1.94 (max jump is 2.83)
   const summitHeight = Math.round(baseSteps * stepDy);
 
@@ -639,7 +674,7 @@ function buildMissionStageDef(id: number): MissionStageDef {
     signature,
     trampolineEvery: 9,
   };
-  if (signature) applyArenaSignature(result);
+  if (signature) applyArenaSignature(result, expansionT);
   return result;
 }
 
@@ -647,8 +682,15 @@ function buildMissionStageDef(id: number): MissionStageDef {
  * Expansion arenas each bend the shared tower generator around one signature rule so they
  * play differently from the classic five, not just look different.
  */
-function applyArenaSignature(d: MissionStageDef): void {
+function applyArenaSignature(d: MissionStageDef, e: number): void {
   const local = ((d.id - 1) % LEVELS_PER_ARENA) / (LEVELS_PER_ARENA - 1); // 0..1 inside the arena
+  // Shared expansion ramp (e: 0 at stage 101 -> 1 at stage 160) so difficulty keeps climbing past 100
+  d.movingSpeed = Number((d.movingSpeed * (1 + 0.18 * e)).toFixed(2));
+  d.windmillSpeed = Number((d.windmillSpeed * (1 + 0.15 * e)).toFixed(2));
+  d.pendulumSpeed = Number((d.pendulumSpeed * (1 + 0.15 * e)).toFixed(2));
+  d.vanishShakeSec = Number(Math.max(0.36, d.vanishShakeSec - 0.1 * e).toFixed(2));
+  d.lavaSpeed = Number((d.lavaSpeed + 0.45 * e).toFixed(2));
+  d.lavaDelay = Number(Math.max(1.1, d.lavaDelay - 0.3 * e).toFixed(2));
   if (d.signature === 'glacier') {
     // FROSTBITE GLACIER: every tile is slick ice. Momentum control is the whole game.
     // No lava (it's frozen!) and no crumbling tiles; instead wider ice slabs, ice slides and tilting floes.
@@ -660,12 +702,13 @@ function applyArenaSignature(d: MissionStageDef): void {
     d.hasLava = false;
     d.disappearingRatio = 0;
     d.hasDisappearing = false;
-    d.platformWidth = Number((d.platformWidth + 0.55).toFixed(2));
+    // Wider ice slabs at first, narrowing as the glacier goes on
+    d.platformWidth = Number((d.platformWidth + 0.55 - 0.3 * local).toFixed(2));
     d.conveyorRatio = 0.2;
     d.conveyorSpeed = Number((3.6 + local * 1.6).toFixed(2));
     d.seesawRatio = 0.16;
     d.movingRatio = Number((0.12 + local * 0.08).toFixed(3));
-    d.movingSpeed = Number((d.movingSpeed * 0.7).toFixed(2));
+    d.movingSpeed = Number((d.movingSpeed * (0.7 + 0.1 * local)).toFixed(2));
     d.windmillInterval = Math.max(4, d.windmillInterval + 1);
     d.windmillSpeed = Number((d.windmillSpeed * 0.75).toFixed(2));
     d.shockwaveCount = 0;
@@ -685,7 +728,7 @@ function applyArenaSignature(d: MissionStageDef): void {
     d.geyserCount = 6 + Math.round(local * 3);
     d.zipRingCount = 7;
     d.hasWindmills = false;
-    d.platformWidth = Number((d.platformWidth + 0.3).toFixed(2));
+    d.platformWidth = Number((d.platformWidth + 0.3 - 0.2 * local).toFixed(2));
     d.hasLava = d.objectiveType === 'rising_lava' || d.objectiveType === 'cosmic_crown';
   } else if (d.signature === 'candy') {
     d.hasLava = d.objectiveType === 'rising_lava' || d.objectiveType === 'cosmic_crown';
@@ -713,6 +756,19 @@ export const MISSION_STAGES: MissionStageDef[] = Array.from(
   { length: TOTAL_MISSION_LEVELS },
   (_, idx) => buildMissionStageDef(idx + 1),
 );
+
+// Ratchet pass: hazard speeds never drop from one stage to the next, so every stage is at
+// least as fast and punishing as the one before it (objective/boss bonuses carry forward).
+for (let i = 1; i < MISSION_STAGES.length; i++) {
+  const prev = MISSION_STAGES[i - 1];
+  const cur = MISSION_STAGES[i];
+  cur.lavaSpeed = Math.max(cur.lavaSpeed, prev.lavaSpeed);
+  cur.lavaDelay = Math.min(cur.lavaDelay, prev.lavaDelay);
+  cur.movingSpeed = Math.max(cur.movingSpeed, prev.movingSpeed);
+  cur.windmillSpeed = Math.max(cur.windmillSpeed, prev.windmillSpeed);
+  cur.pendulumSpeed = Math.max(cur.pendulumSpeed, prev.pendulumSpeed);
+  cur.vanishShakeSec = Math.min(cur.vanishShakeSec, prev.vanishShakeSec);
+}
 
 export function getMissionStageDef(stageId: number): MissionStageDef {
   const clamped = Math.max(1, Math.min(TOTAL_MISSION_LEVELS, Math.floor(stageId)));
@@ -1017,6 +1073,8 @@ export function isAbilityStageSynergy(abilityId: AbilityId, level: LevelBlueprin
       return def.arenaId === 'starlight_observatory' || def.arenaId === 'cosmic_crown_peak' || def.objectiveType === 'cosmic_crown';
     case 'lava_bounce':
       return def.hasLava || def.arenaId === 'neon_lava_spire';
+    case 'storm_anchor':
+      return def.signature === 'storm' || def.signature === 'candy' || def.hasShockwaves && def.shockwaveCount >= 4;
   }
 }
 

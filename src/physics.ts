@@ -96,6 +96,16 @@ export function hasActiveAbility(c: ClimberEntity, id: AbilityId): boolean {
   return getActiveAbility(c) === id;
 }
 
+/**
+ * Storm Anchor: hazard knockback multiplier (bumpers, windmills, pendulums, shockwaves) and
+ * stun multiplier. Flashes the ability badge when it helps.
+ */
+function anchorScale(c: ClimberEntity): { kb: number; stun: number } {
+  if (!hasActiveAbility(c, 'storm_anchor')) return { kb: 1, stun: 1 };
+  c.abilityFlashTimer = Math.max(c.abilityFlashTimer, 0.45);
+  return c.abilitySynergy ? { kb: 0.4, stun: 0.4 } : { kb: 0.55, stun: 0.5 };
+}
+
 export function getDashCooldownMax(c: ClimberEntity, level?: LevelBlueprint): number {
   const base = !hasActiveAbility(c, 'turbo_dash')
     ? DASH_COOLDOWN
@@ -994,10 +1004,11 @@ export function stepClimbers(
           c.grounded = false;
           events.onShieldPop?.(c);
         } else {
-          c.vx = nx * b.bouncePower;
-          c.vz = nz * b.bouncePower;
+          const anc = anchorScale(c);
+          c.vx = nx * b.bouncePower * anc.kb;
+          c.vz = nz * b.bouncePower * anc.kb;
           c.vy = Math.max(c.vy, 7.2);
-          c.stunTimer = 0.22;
+          c.stunTimer = 0.22 * anc.stun;
           c.grounded = false;
           events.onBumperHit?.(c, b);
         }
@@ -1037,10 +1048,11 @@ export function stepClimbers(
             const knockDirX = -bz * pushSign;
             const knockDirZ = bx * pushSign;
             const kb = wm.knockback ?? 13.4;
-            c.vx = knockDirX * kb;
-            c.vz = knockDirZ * kb;
+            const anc = anchorScale(c);
+            c.vx = knockDirX * kb * anc.kb;
+            c.vz = knockDirZ * kb * anc.kb;
             c.vy = 7.2;
-            c.stunTimer = kb < 11.5 ? 0.22 : 0.30;
+            c.stunTimer = (kb < 11.5 ? 0.22 : 0.30) * anc.stun;
             c.grounded = false;
             if (c.isLocal) {
               events.onBump(c, c, c.vx, c.vy, c.vz);
@@ -1088,10 +1100,11 @@ export function stepClimbers(
             const swingVelSign = Math.cos(elapsed * pd.speed + pd.phase) >= 0 ? 1 : -1;
             const rightX = Math.cos(pd.yaw) * swingVelSign;
             const rightZ = -Math.sin(pd.yaw) * swingVelSign;
-            c.vx = rightX * pd.knockback;
-            c.vz = rightZ * pd.knockback;
+            const anc = anchorScale(c);
+            c.vx = rightX * pd.knockback * anc.kb;
+            c.vz = rightZ * pd.knockback * anc.kb;
             c.vy = 7.6;
-            c.stunTimer = 0.30;
+            c.stunTimer = 0.30 * anc.stun;
             c.grounded = false;
             if (c.isLocal) {
               events.onBump(c, c, c.vx, c.vy, c.vz);
@@ -1141,10 +1154,11 @@ export function stepClimbers(
             const len = horizDist > 0.01 ? horizDist : 1;
             const nx = horizDist > 0.01 ? dx / len : Math.sin(c.yaw);
             const nz = horizDist > 0.01 ? dz / len : Math.cos(c.yaw);
-            c.vx = nx * 10.8;
-            c.vz = nz * 10.8;
+            const anc = anchorScale(c);
+            c.vx = nx * 10.8 * anc.kb;
+            c.vz = nz * 10.8 * anc.kb;
             c.vy = Math.max(c.vy, 8.2);
-            c.stunTimer = 0.24;
+            c.stunTimer = 0.24 * anc.stun;
             c.grounded = false;
             events.onShockwaveHit?.(c, sw);
           }

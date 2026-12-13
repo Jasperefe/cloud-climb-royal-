@@ -1249,6 +1249,18 @@ class CloudClimbGame {
           accent: skin.abilityAccent,
         };
       }
+      case 'storm_anchor': {
+        // Passive: flashes "active" briefly whenever it soaks up a knockback
+        const active = c.abilityFlashTimer > 0;
+        return {
+          icon: skin.abilityIcon,
+          name,
+          statusText: active ? t(lang, 'abilityActive') : t(lang, 'abilityReady'),
+          state: active ? 'active' : 'ready',
+          fill: 1,
+          accent: skin.abilityAccent,
+        };
+      }
     }
   }
 
