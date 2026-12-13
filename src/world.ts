@@ -501,17 +501,24 @@ export class WorldRenderer {
     this.populateDistantIslands(theme);
   }
 
-  public async loadModels(): Promise<void> {
+  /** @param onFileDone called as each model finishes (done count, total) for the loading screen */
+  public async loadModels(onFileDone?: (done: number, total: number) => void): Promise<void> {
     const loader = new GLTFLoader();
-    const charPromises = Array.from({ length: 6 }, (_, idx) =>
-      loader.loadAsync(`assets/models/climber_${idx}.glb`),
+    const files = [
+      ...Array.from({ length: 6 }, (_, idx) => `assets/models/climber_${idx}.glb`),
+      'assets/models/summit_crown.glb',
+      'assets/models/star_pickup.glb',
+      'assets/models/cloud_cluster.glb',
+    ];
+    let done = 0;
+    const results = await Promise.allSettled(
+      files.map((f) =>
+        loader.loadAsync(f).finally(() => {
+          done++;
+          onFileDone?.(done, files.length);
+        }),
+      ),
     );
-    const results = await Promise.allSettled([
-      ...charPromises,
-      loader.loadAsync('assets/models/summit_crown.glb'),
-      loader.loadAsync('assets/models/star_pickup.glb'),
-      loader.loadAsync('assets/models/cloud_cluster.glb'),
-    ]);
 
     for (let i = 0; i < 6; i++) {
       const res = results[i];

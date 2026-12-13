@@ -247,7 +247,16 @@ class CloudClimbGame {
 
   private async initAsync(): Promise<void> {
     // Load models & saved data in parallel, boot lobby immediately
-    const [saved] = await Promise.all([loadSaveData(), this.world.loadModels()]);
+    const boot = (window as unknown as { __boot?: { progress(p: number, label?: string): void; finish(): void } }).__boot;
+    boot?.progress(15, 'Building sky islands…');
+    const labels = ['Dressing the climbers…', 'Polishing the crown…', 'Scattering stars…', 'Fluffing the clouds…'];
+    const [saved] = await Promise.all([
+      loadSaveData(),
+      this.world.loadModels((done, total) => {
+        boot?.progress(15 + (done / total) * 75, labels[Math.min(labels.length - 1, Math.floor((done / total) * labels.length))]);
+      }),
+    ]);
+    boot?.progress(94, 'Almost there…');
     this.save = saved;
     if (this.userToggledMute) {
       this.save.muted = this.audio.isMuted();
@@ -260,6 +269,8 @@ class CloudClimbGame {
 
     this.enterLobby(true);
     this.timer.reset();
+    // Hide the loading screen once the lobby has actually drawn a couple of frames
+    requestAnimationFrame(() => requestAnimationFrame(() => boot?.finish()));
     this.maybeShowWelcome();
     this.rafId = requestAnimationFrame(this.loop);
   }

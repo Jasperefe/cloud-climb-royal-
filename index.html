@@ -2365,9 +2365,199 @@
         font-size: 17px;
       }
     }
+
+    /* ============ STARTUP LOADING SCREEN ============ */
+    #boot-screen {
+      position: fixed; inset: 0; z-index: 10000; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: calc(24px + var(--sat)) 24px calc(28px + var(--sab));
+      background: linear-gradient(180deg, #2fa8f0 0%, #6fcdfa 38%, #bfeaff 66%, #ffe9c7 88%, #ffd59e 100%);
+      font-family: var(--font-body); color: var(--ink);
+      transition: opacity 0.55s ease, transform 0.55s ease;
+    }
+    #boot-screen.boot-out { opacity: 0; transform: scale(1.04); pointer-events: none; }
+    .boot-sun {
+      position: absolute; width: 46vmin; height: 46vmin; border-radius: 50%;
+      right: -10vmin; top: -12vmin;
+      background: radial-gradient(circle, rgba(255,250,220,0.95) 0%, rgba(255,236,170,0.55) 35%, rgba(255,236,170,0) 70%);
+      animation: boot-pulse 4s ease-in-out infinite;
+    }
+    .boot-rays {
+      position: absolute; right: 13vmin; top: 11vmin; width: 140vmax; height: 140vmax;
+      margin: -70vmax -70vmax 0 0; opacity: 0.18;
+      background: repeating-conic-gradient(from 0deg, #fff 0deg 6deg, transparent 6deg 18deg);
+      -webkit-mask: radial-gradient(circle, #000 0%, transparent 55%); mask: radial-gradient(circle, #000 0%, transparent 55%);
+      animation: boot-spin 60s linear infinite;
+    }
+    .boot-cloud {
+      position: absolute; height: 1em; width: 3.2em; border-radius: 1em; background: #fff;
+      box-shadow: 0.55em -0.35em 0 0.12em #fff, 1.5em -0.55em 0 0.3em #fff, 2.3em -0.2em 0 0.05em #fff,
+        inset 0 -0.18em 0 rgba(120, 170, 220, 0.25);
+      opacity: 0.92; animation: boot-drift linear infinite;
+    }
+    .boot-cloud.c1 { font-size: 46px; top: 14%; animation-duration: 34s; animation-delay: -6s; }
+    .boot-cloud.c2 { font-size: 30px; top: 30%; animation-duration: 26s; animation-delay: -18s; opacity: 0.75; }
+    .boot-cloud.c3 { font-size: 64px; top: 70%; animation-duration: 44s; animation-delay: -30s; }
+    .boot-cloud.c4 { font-size: 24px; top: 52%; animation-duration: 22s; animation-delay: -4s; opacity: 0.6; }
+    .boot-cloud.c5 { font-size: 80px; bottom: -22px; animation-duration: 58s; animation-delay: -12s; }
+    .boot-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: min(460px, 100%); }
+    .boot-crown { font-size: clamp(40px, 9vmin, 64px); line-height: 1; filter: drop-shadow(0 5px 0 rgba(30,41,66,0.25)); animation: boot-bob 1.8s ease-in-out infinite; }
+    .boot-title { text-align: center; margin: 6px 0 4px; font-size: clamp(40px, 11vw, 76px); white-space: nowrap; }
+    .boot-sub { font-family: var(--font-display); font-size: 15px; letter-spacing: 0.12em; color: rgba(30,41,66,0.7); margin-bottom: 22px; }
+    /* Mini tower: a climber hops up three floating platforms */
+    .boot-tower { position: relative; width: 190px; height: 118px; margin-bottom: 22px; }
+    .boot-plat {
+      position: absolute; width: 62px; height: 16px; border-radius: 9px; border: 3px solid var(--ink);
+      box-shadow: 0 4px 0 rgba(30,41,66,0.25);
+    }
+    .boot-plat.p1 { left: 0; bottom: 0; background: #7dd3fc; }
+    .boot-plat.p2 { left: 64px; bottom: 40px; background: #fde68a; }
+    .boot-plat.p3 { left: 128px; bottom: 80px; background: #f9a8d4; }
+    .boot-plat.p3::after { content: '👑'; position: absolute; left: 50%; top: -30px; transform: translateX(-50%); font-size: 22px; animation: boot-bob 1.2s ease-in-out infinite; }
+    .boot-hopper {
+      position: absolute; width: 26px; height: 30px; left: 18px; bottom: 19px;
+      animation: boot-hop 2.4s cubic-bezier(.45,0,.55,1) infinite;
+    }
+    .boot-hopper::before {
+      content: ''; position: absolute; inset: 0; border-radius: 13px 13px 10px 10px; border: 3px solid var(--ink);
+      background: linear-gradient(180deg, #ff8a65 0 42%, #ff5d6c 42% 100%);
+      animation: boot-squash 0.8s ease-in-out infinite;
+    }
+    .boot-hopper::after {
+      content: ''; position: absolute; left: 7px; top: 7px; width: 4px; height: 6px; border-radius: 2px; background: var(--ink);
+      box-shadow: 8px 0 0 var(--ink);
+    }
+    .boot-bar {
+      position: relative; width: 100%; height: 26px; border-radius: 16px; border: 3.5px solid var(--ink);
+      background: rgba(255,255,255,0.85); box-shadow: var(--shadow-hard); overflow: hidden;
+    }
+    .boot-fill {
+      position: absolute; inset: 0 auto 0 0; width: 4%; border-radius: 12px;
+      background: repeating-linear-gradient(-45deg, #ffe066 0 12px, #ffca28 12px 24px);
+      background-size: 34px 34px; animation: boot-stripes 0.7s linear infinite;
+      box-shadow: inset 0 -5px 0 rgba(230,157,0,0.45), inset 0 4px 0 rgba(255,255,255,0.6);
+      transition: width 0.35s ease;
+    }
+    .boot-pct {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-display); font-size: 15px; color: var(--ink); letter-spacing: 0.04em;
+    }
+    .boot-status { margin-top: 10px; font-family: var(--font-display); font-size: 17px; color: #fff;
+      -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); min-height: 22px; }
+    .boot-tip {
+      margin-top: 18px; padding: 10px 14px; border-radius: 14px; border: 2.5px solid var(--ink);
+      background: rgba(255,253,247,0.92); box-shadow: var(--shadow-hard);
+      font-size: 13.5px; line-height: 1.35; text-align: center; min-height: 40px; width: 100%;
+      transition: opacity 0.3s ease;
+    }
+    .boot-tip b { font-family: var(--font-display); font-weight: 400; color: var(--sky-dark); letter-spacing: 0.03em; }
+    .boot-slow { display: none; margin-top: 14px; text-align: center; font-size: 13px; }
+    .boot-slow.show { display: block; }
+    .boot-slow button { margin-top: 8px; }
+    @keyframes boot-drift { from { transform: translateX(-30vw); } to { transform: translateX(130vw); } }
+    @keyframes boot-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    @keyframes boot-spin { to { transform: rotate(360deg); } }
+    @keyframes boot-pulse { 0%,100% { opacity: 0.85; } 50% { opacity: 1; } }
+    @keyframes boot-stripes { to { background-position: 34px 0; } }
+    @keyframes boot-hop {
+      0%, 8% { transform: translate(0, 0); }
+      22% { transform: translate(32px, -62px); }
+      33%, 41% { transform: translate(64px, -40px); }
+      55% { transform: translate(96px, -102px); }
+      66%, 86% { transform: translate(128px, -80px); }
+      100% { transform: translate(0, 0); opacity: 0; }
+    }
+    @keyframes boot-squash { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.08,0.9); } }
+    @media (prefers-reduced-motion: reduce) {
+      #boot-screen *, #boot-screen *::before, #boot-screen *::after { animation: none !important; }
+    }
   </style>
 </head>
 <body>
+  <div id="boot-screen" role="status" aria-live="polite">
+    <div class="boot-rays"></div>
+    <div class="boot-sun"></div>
+    <div class="boot-cloud c1"></div><div class="boot-cloud c2"></div><div class="boot-cloud c3"></div>
+    <div class="boot-cloud c4"></div><div class="boot-cloud c5"></div>
+    <div class="boot-content">
+      <div class="boot-crown">👑</div>
+      <h1 class="game-title boot-title"><span style="color:#ffffff;">CLOUD CLIMB</span><br><span>ROYALE</span></h1>
+      <div class="boot-sub">160 STAGES · 8 SKY ARENAS</div>
+      <div class="boot-tower" aria-hidden="true">
+        <div class="boot-plat p1"></div><div class="boot-plat p2"></div><div class="boot-plat p3"></div>
+        <div class="boot-hopper"></div>
+      </div>
+      <div class="boot-bar"><div id="boot-fill" class="boot-fill"></div><div id="boot-pct" class="boot-pct">0%</div></div>
+      <div id="boot-status" class="boot-status">Waking up the clouds…</div>
+      <div id="boot-tip" class="boot-tip"></div>
+      <div id="boot-slow" class="boot-slow">
+        Taking longer than usual. Check your connection.<br>
+        <button class="vec-btn btn-sky" onclick="location.reload()">↻ RELOAD</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Startup loading screen controller. Runs before the game bundle so it shows instantly.
+    (function () {
+      var tips = [
+        '<b>TIP</b> · Watch your shadow: it shows exactly where you will land.',
+        '<b>TIP</b> · Dash works in mid-air. Use it to save a short jump!',
+        '<b>TIP</b> · Red tiles crumble. Don\'t stand still on them.',
+        '<b>TIP</b> · Blue ice is slippery. Start stopping early!',
+        '<b>TIP</b> · Touch a checkpoint flag to save your respawn point.',
+        '<b>TIP</b> · Finish fast for 3 stars. Stars unlock new climbers.',
+        '<b>TIP</b> · Each climber has an ability. ✨ means it is extra strong on this stage.',
+        '<b>TIP</b> · Run through rainbow gates to launch forward and reset your dash.',
+        '<b>TIP</b> · Stuck? Press ❓ on the title screen for the full guide.'
+      ];
+      var tipEl = document.getElementById('boot-tip');
+      var i = Math.floor(Math.random() * tips.length);
+      function nextTip() {
+        tipEl.style.opacity = '0';
+        setTimeout(function () { tipEl.innerHTML = tips[i++ % tips.length]; tipEl.style.opacity = '1'; }, 300);
+      }
+      tipEl.innerHTML = tips[i++ % tips.length];
+      var tipTimer = setInterval(nextTip, 3400);
+      var shown = 0, target = 4, done = false;
+      var fill = document.getElementById('boot-fill');
+      var pct = document.getElementById('boot-pct');
+      var status = document.getElementById('boot-status');
+      // Ease the bar toward the real progress so it always moves smoothly
+      var anim = setInterval(function () {
+        shown += Math.max(0.25, (target - shown) * 0.12);
+        if (shown > target) shown = target;
+        fill.style.width = Math.max(4, shown) + '%';
+        pct.textContent = Math.round(shown) + '%';
+      }, 50);
+      var slowTimer = setTimeout(function () {
+        if (!done) document.getElementById('boot-slow').classList.add('show');
+      }, 25000);
+      window.__boot = {
+        progress: function (p, label) {
+          target = Math.max(target, Math.min(99, p));
+          if (label) status.textContent = label;
+        },
+        finish: function () {
+          if (done) return;
+          done = true;
+          target = 100;
+          shown = 100;
+          fill.style.width = '100%';
+          pct.textContent = '100%';
+          status.textContent = 'Ready to climb!';
+          clearTimeout(slowTimer);
+          setTimeout(function () {
+            var el = document.getElementById('boot-screen');
+            el.classList.add('boot-out');
+            setTimeout(function () { clearInterval(anim); clearInterval(tipTimer); el.remove(); }, 600);
+          }, 650);
+        }
+      };
+      window.addEventListener('error', function (e) {
+        if (!done && e && e.target && (e.target.tagName === 'SCRIPT')) document.getElementById('boot-slow').classList.add('show');
+      }, true);
+    })();
+  </script>
   <canvas id="game-canvas"></canvas>
   <div id="lava-danger-vignette"></div>
   <div id="summit-rush-vignette"></div>
