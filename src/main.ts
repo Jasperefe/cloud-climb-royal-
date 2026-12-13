@@ -14,6 +14,7 @@ import {
   ScreenMode,
   SKINS,
   TOTAL_MISSION_LEVELS,
+  LEVELS_PER_ARENA,
 } from './types';
 import {
   getEffectiveUnlockedStage,
@@ -32,8 +33,7 @@ import {
   setTouchGamepad,
 } from './platform';
 import { SoundManager } from './audio';
-import { NetworkManager } from './network';
-import { buildDailyChallengeLevel, buildLobbyLevel, buildMissionLevel, buildRoyaleLevel } from './levels';
+import { buildDailyChallengeLevel, buildLobbyLevel, buildMissionLevel } from './levels';
 import {
   DailyChallengeDef,
   getDailyChallenge,
@@ -50,8 +50,10 @@ import {
   updateLevelPlatforms,
 } from './physics';
 import { WorldRenderer } from './world';
+import { initMenuNavigation } from './menunav';
+import { getArenaTheme } from './arenas';
 import { UIController } from './ui';
-import { getAbilityName, getDailyChallengeTitle, getGliderName, getHatName, getStageName, t } from './i18n';
+import { getAbilityName, getArenaName, getDailyChallengeTitle, getGliderName, getHatName, getStageName, t } from './i18n';
 
 const FIXED_DT = 1 / 60;
 
@@ -59,7 +61,7 @@ class CloudClimbGame {
   private canvas: HTMLCanvasElement;
   private world: WorldRenderer;
   private audio: SoundManager;
-  private network: NetworkManager;
+  private readonly localPlayerId = 'p_local';
   private ui: UIController;
 
   private save: SaveData = structuredClone(DEFAULT_SAVE);
@@ -77,8 +79,6 @@ class CloudClimbGame {
   private lavaY = -5.5;
   private lavaActive = false;
   private lavaWarned = false;
-  private nextElimPlacement = 15;
-  private finishRankCounter = 1;
   private skyEventTimer = 14.0;
   private skyGustRemaining = 0;
   private activeSkyEvent: string | null = null;
@@ -126,7 +126,6 @@ class CloudClimbGame {
         this.audio.playDistantThunder(strength);
       }
     });
-    this.network = new NetworkManager();
     this.level = buildLobbyLevel();
 
     this.ui = new UIController({
@@ -199,34 +198,11 @@ class CloudClimbGame {
       },
       onSelectMission: (stageId) => this.startMission(stageId),
       onPlayDaily: () => this.startDailyChallenge(),
-      onQuickPlay: () => {
-        this.audio.unlock();
-        this.network.quickPlay(this.save.nickname, this.save.selectedSkin);
-      },
-      onCreateRoom: () => {
-        this.audio.unlock();
-        const code = this.network.createRoom(this.save.nickname, this.save.selectedSkin);
-        this.ui.showRoomLobby(code, this.network.participants);
-      },
-      onJoinRoom: (code) => {
-        this.audio.unlock();
-        const joined = this.network.joinRoom(code, this.save.nickname, this.save.selectedSkin);
-        this.ui.showRoomLobby(joined, this.network.participants);
-      },
-      onStartRoomMatch: () => {
-        this.audio.unlock();
-        this.network.startMatch();
-      },
-      onLeaveRoom: () => {
-        this.network.leaveRoom();
-      },
       onQuickRestart: () => {
         if (this.mode === 'mission') {
           this.startMission(this.currentStageId);
         } else if (this.mode === 'daily') {
           this.startDailyChallenge();
-        } else if (this.mode === 'royale') {
-          this.startRoyaleMatch();
         }
       },
       onReturnToTitle: () => this.enterLobby(),
@@ -250,19 +226,10 @@ class CloudClimbGame {
       },
     });
 
-    this.network.setCallbacks({
-      onRosterChange: (participants, code) => {
-        if (code && this.screen === 'title') {
-          this.ui.showRoomLobby(code, participants);
-        }
-      },
-      onMatchStart: () => {
-        this.startRoyaleMatch();
-      },
-    });
-
     this.ui.syncSaveUI(this.save);
     this.bindInput();
+    this.bindPauseMenu();
+    initMenuNavigation(() => this.screen === 'playing' && !this.paused);
     this.registerWindowHandle();
     this.initAsync();
   }
@@ -289,6 +256,7 @@ class CloudClimbGame {
     this.screen = 'title';
     this.mode = 'lobby';
     this.paused = false;
+    this.pauseModal.classList.add('hidden');
     this.elapsed = 0;
     this.lavaActive = false;
     this.summitRushActive = false;
@@ -298,7 +266,6 @@ class CloudClimbGame {
     this.cloudSwayAudioCooldown = 0;
     this.audio.setPaused(false);
     this.audio.stopAmbientWind();
-    this.network.leaveRoom();
     this.world.setForcedWeather(null);
     this.ui.setHudDailyModifiers(null);
 
@@ -307,7 +274,7 @@ class CloudClimbGame {
 
     this.climbers = [];
     this.localClimber = createClimber(
-      this.network.localPlayerId,
+      this.localPlayerId,
       this.save.nickname,
       this.save.selectedSkin,
       true,
@@ -358,6 +325,7 @@ class CloudClimbGame {
     this.screen = 'playing';
     this.mode = 'mission';
     this.paused = false;
+    this.pauseModal.classList.add('hidden');
     this.elapsed = 0;
     this.lavaY = -5.5;
     this.lavaActive = false;
@@ -381,7 +349,7 @@ class CloudClimbGame {
 
     this.climbers = [];
     this.localClimber = createClimber(
-      this.network.localPlayerId,
+      this.localPlayerId,
       this.save.nickname,
       this.save.selectedSkin,
       true,
@@ -404,10 +372,19 @@ class CloudClimbGame {
     this.enableGameplayTouchControls();
     const def = getMissionStageDef(this.currentStageId);
     const stageName = getStageName(this.save.language, def.id);
-    this.ui.showBanner(
-      t(this.save.language, 'bannerStageStart', { id: def.id, name: stageName.toUpperCase() }),
-      1350,
-    );
+    const arenaTheme = getArenaTheme(def.arenaId);
+    if (arenaTheme.signatureHintKey && (def.id - 1) % LEVELS_PER_ARENA === 0) {
+      // First stage of an expansion arena: announce the arena and its signature rule
+      this.ui.showBanner(
+        `${t(this.save.language, 'bannerNewArena', { name: getArenaName(this.save.language, arenaTheme.index).toUpperCase() })} ${t(this.save.language, arenaTheme.signatureHintKey)}`,
+        2600,
+      );
+    } else {
+      this.ui.showBanner(
+        t(this.save.language, 'bannerStageStart', { id: def.id, name: stageName.toUpperCase() }),
+        1350,
+      );
+    }
     this.audio.playCountdown(true);
     this.syncWindowState();
   }
@@ -418,6 +395,7 @@ class CloudClimbGame {
     this.screen = 'playing';
     this.mode = 'daily';
     this.paused = false;
+    this.pauseModal.classList.add('hidden');
     this.elapsed = 0;
     this.lavaY = -5.5;
     this.lavaActive = false;
@@ -440,7 +418,7 @@ class CloudClimbGame {
 
     this.climbers = [];
     this.localClimber = createClimber(
-      this.network.localPlayerId,
+      this.localPlayerId,
       this.save.nickname,
       this.save.selectedSkin,
       true,
@@ -464,63 +442,6 @@ class CloudClimbGame {
     this.enableGameplayTouchControls();
     const dailyTitle = getDailyChallengeTitle(this.save.language, this.currentDaily.titleIndex);
     this.ui.showBanner(`${t(this.save.language, 'dailyHudBadge')} · ${dailyTitle.toUpperCase()}`, 1450);
-    this.audio.playCountdown(true);
-    this.syncWindowState();
-  }
-
-  public startRoyaleMatch(): void {
-    this.audio.unlock();
-    if (this.network.participants.length < 15) {
-      this.network.createRoom(this.save.nickname, this.save.selectedSkin);
-    }
-    this.screen = 'playing';
-    this.mode = 'royale';
-    this.paused = false;
-    this.elapsed = 0;
-    this.lavaY = -5.5;
-    this.lavaActive = false;
-    this.lavaWarned = false;
-    this.nextElimPlacement = 15;
-    this.finishRankCounter = 1;
-    this.skyEventTimer = 13.0;
-    this.skyGustRemaining = 0;
-    this.activeSkyEvent = null;
-    this.streakBonusScore = 0;
-    this.summitRushActive = false;
-    this.lavaDangerActive = false;
-    this.hitStopTimer = 0;
-    this.fovBoost = 0;
-    this.cloudSwayAudioCooldown = 0;
-    this.audio.setPaused(false);
-    this.audio.resetAmbientWind();
-    this.world.setForcedWeather(null);
-    this.ui.setHudDailyModifiers(null);
-
-    this.level = buildRoyaleLevel();
-    this.world.buildLevelMeshes(this.level);
-
-    this.climbers = [];
-    const participants = this.network.participants;
-    const botHatPool: HatId[] = ['none', 'none', 'party_hat', 'propeller_cap', 'bunny_ears', 'chef_hat', 'star_halo'];
-    const botGliderPool: GliderId[] = ['none', 'none', 'cloud_feather', 'aero_hang', 'starlight_wings', 'phoenix_gold'];
-    for (let i = 0; i < participants.length; i++) {
-      const p = participants[i];
-      const spawn = this.level.spawnPoints[i % this.level.spawnPoints.length];
-      const abUnlocked = isAbilityUnlocked(this.save, p.skinId);
-      const hatId: HatId = p.isLocal ? this.save.equippedHat : botHatPool[i % botHatPool.length];
-      const gliderId: GliderId = p.isLocal ? this.save.equippedGlider : botGliderPool[i % botGliderPool.length];
-      const ent = createClimber(p.id, p.name, p.skinId, p.isLocal, p.isBot, spawn, i, abUnlocked, hatId, gliderId);
-      ent.abilitySynergy = ent.abilityUnlocked && isAbilityStageSynergy(ent.abilityId, this.level);
-      this.climbers.push(ent);
-      if (p.isLocal) this.localClimber = ent;
-    }
-
-    this.world.syncClimbers(this.climbers, true, 0);
-    this.cameraYaw = 0;
-    this.cameraPitch = 0.36;
-    this.ui.showGameplay();
-    this.enableGameplayTouchControls();
-    this.ui.showBanner(t(this.save.language, 'bannerGoCrown'), 1250);
     this.audio.playCountdown(true);
     this.syncWindowState();
   }
@@ -645,7 +566,7 @@ class CloudClimbGame {
     // Dynamic Sky Events (Starfall Frenzy & Tailwind Gusts across Mission, Daily, and Royale!)
     if (
       this.screen === 'playing' &&
-      (this.mode === 'royale' || this.mode === 'mission' || this.mode === 'daily')
+      (this.mode === 'mission' || this.mode === 'daily')
     ) {
       if (this.skyGustRemaining > 0) {
         this.skyGustRemaining = Math.max(0, this.skyGustRemaining - dt);
@@ -670,7 +591,7 @@ class CloudClimbGame {
         }
         const highestY = this.climbers.reduce((mx, cl) => (cl.alive ? Math.max(mx, cl.y) : mx), this.localClimber.y);
         const leaderProgress = this.level.summitHeight > 0 ? highestY / this.level.summitHeight : 0;
-        const rushMult = leaderProgress >= 0.65 ? (this.mode === 'royale' ? 1.24 : 1.16) : 1.0;
+        const rushMult = leaderProgress >= 0.65 ? 1.16 : 1.0;
         this.lavaY += this.level.lavaSpeed * rushMult * dt;
       } else if (!this.lavaWarned && this.level.lavaDelay - this.elapsed <= 2.0) {
         this.lavaWarned = true;
@@ -969,9 +890,6 @@ class CloudClimbGame {
           this.fovBoost = Math.max(this.fovBoost, 4.2);
           this.world.spawnBumpImpact(target.x, target.y + 0.9, target.z);
         }
-        if (this.mode === 'royale' && attacker.isLocal && attacker.id !== target.id) {
-          this.network.broadcastBump(attacker.id, target.id, ix, iy, iz);
-        }
       },
       onStarCollect: (c, starId) => {
         this.audio.playStar();
@@ -1013,17 +931,6 @@ class CloudClimbGame {
           }
           return;
         }
-        if (this.mode === 'royale') {
-          c.placement = this.nextElimPlacement--;
-          this.world.spawnBurst(c.x, c.y + 0.6, c.z, '#ff4757', 10);
-          if (c.isLocal) {
-            this.audio.playElimination();
-            this.network.broadcastElimination(c.id, c.placement);
-            this.finishRoyale();
-          } else {
-            this.checkRoyaleLastSurvivor();
-          }
-        }
       },
       onSummitReached: (c) => {
         if (this.mode === 'mission' && c.isLocal) {
@@ -1040,11 +947,6 @@ class CloudClimbGame {
         } else if (this.mode === 'daily' && c.isLocal) {
           this.world.spawnSummitFireworks(this.level.crownPos.x, this.level.crownPos.y, this.level.crownPos.z);
           this.finishDailyChallenge(true);
-        } else if (this.mode === 'royale' && !c.finished) {
-          c.finished = true;
-          c.placement = this.finishRankCounter++;
-          this.world.spawnSummitFireworks(this.level.crownPos.x, this.level.crownPos.y, this.level.crownPos.z);
-          this.finishRoyale();
         }
       },
     };
@@ -1090,35 +992,7 @@ class CloudClimbGame {
       }
     }
 
-    // Network state sync hook
-    if (this.screen === 'playing' && this.mode === 'royale' && this.localClimber.alive) {
-      this.network.syncPlayerState({
-        id: this.localClimber.id,
-        x: this.localClimber.x,
-        y: this.localClimber.y,
-        z: this.localClimber.z,
-        vx: this.localClimber.vx,
-        vy: this.localClimber.vy,
-        vz: this.localClimber.vz,
-        yaw: this.localClimber.yaw,
-        grounded: this.localClimber.grounded,
-        dashTimer: this.localClimber.dashTimer,
-      });
-    }
-
     this.syncWindowState();
-  }
-
-  private checkRoyaleLastSurvivor(): void {
-    if (this.screen !== 'playing' || this.mode !== 'royale') return;
-    const alive = this.climbers.filter((c) => c.alive && !c.finished);
-    if (alive.length <= 1) {
-      if (alive.length === 1) {
-        alive[0].finished = true;
-        alive[0].placement = this.finishRankCounter++;
-      }
-      this.finishRoyale();
-    }
   }
 
   private finishDailyChallenge(won: boolean, reason?: string): void {
@@ -1209,52 +1083,6 @@ class CloudClimbGame {
     this.syncWindowState();
   }
 
-  private finishRoyale(): void {
-    if (this.screen !== 'playing') return;
-    this.screen = 'gameover';
-    this.audio.stopAmbientWind();
-    this.ui.setTensionState(false, false);
-    setTouchGamepad(false);
-    this.ui.setFallbackTouchVisible(false);
-
-    // Assign placements to remaining alive climbers sorted by height
-    const unplaced = this.climbers
-      .filter((c) => c.placement === 0)
-      .sort((a, b) => b.y - a.y);
-
-    for (const c of unplaced) {
-      c.placement = this.finishRankCounter++;
-    }
-
-    const sorted = [...this.climbers].sort((a, b) => a.placement - b.placement);
-    const localPlacement = this.localClimber.placement || 15;
-
-    if (localPlacement === 1) {
-      this.audio.playVictory();
-      this.save.royaleWins++;
-      this.syncUnlockedAbilities();
-      persistSaveData(this.save);
-      this.ui.syncSaveUI(this.save);
-    }
-
-    this.ui.showRoyalePodium({
-      localPlacement,
-      standings: sorted.map((c) => ({
-        rank: c.placement,
-        name: c.name,
-        isLocal: c.isLocal,
-        status: c.finished
-          ? t(this.save.language, 'statusCrown')
-          : c.alive
-            ? `${Math.round(c.y)}m`
-            : t(this.save.language, 'statusOut'),
-      })),
-      onPlayAgain: () => this.startRoyaleMatch(),
-      onMenu: () => this.enterLobby(),
-    });
-    this.syncWindowState();
-  }
-
   private syncUnlockedAbilities(): void {
     const prevOwned = new Set(this.save.unlockedAbilities);
     const prevHats = new Set(this.save.unlockedHats);
@@ -1321,6 +1149,7 @@ class CloudClimbGame {
     fill: number;
     accent: string;
     tooltip?: string;
+    lockedStage?: number;
   } {
     const c = this.localClimber;
     const skin = SKINS[c.skinId % SKINS.length] ?? SKINS[0];
@@ -1339,6 +1168,7 @@ class CloudClimbGame {
         fill: Math.min(1, Math.max(0, (curStage - 1) / Math.max(1, reqStage - 1))),
         accent: '#94a3b8',
         tooltip: t(lang, 'unlockStage', { stage: reqStage }),
+        lockedStage: reqStage,
       };
     }
 
@@ -1504,38 +1334,6 @@ class CloudClimbGame {
         ability,
         glider,
       });
-    } else if (this.mode === 'royale') {
-      const aliveCount = this.climbers.filter((c) => c.alive).length;
-      const pct = Math.min(100, Math.max(0, Math.round((this.localClimber.y / this.level.summitHeight) * 100)));
-      let obj = `👑 ${pct}%`;
-      let warn = false;
-      if (!this.lavaActive) {
-        const rem = Math.max(0, this.level.lavaDelay - this.elapsed);
-        obj = t(this.save.language, 'lavaCountdown', { sec: Math.ceil(rem) });
-        warn = rem <= 2;
-      } else {
-        const gap = Math.max(0, this.localClimber.y - this.lavaY);
-        obj = `🔥 +${gap.toFixed(1)}m`;
-        warn = gap < 4.5;
-      }
-
-      this.ui.setTensionState(this.lavaDangerActive, this.summitRushActive);
-      this.ui.updateHud({
-        modeBadge: `👥 ${aliveCount}/15`,
-        secondary: this.network.roomCode ? `🔑 ${this.network.roomCode}` : `👑 ${pct}%`,
-        objective: obj,
-        objectiveWarn: warn,
-        objectiveRush: this.summitRushActive,
-        dashFill,
-        hasShieldBubble: this.localClimber.hasShieldBubble,
-        rainbowFizzTimer: this.localClimber.rainbowFizzTimer,
-        superJumpTimer: this.localClimber.superJumpTimer,
-        tempMagnetTimer: this.localClimber.tempMagnetTimer,
-        comboFever: this.localClimber.comboFever,
-        comboCount: this.localClimber.comboCount,
-        ability,
-        glider,
-      });
     }
   }
 
@@ -1640,10 +1438,12 @@ class CloudClimbGame {
         if (e.code === 'KeyC') {
           this.triggerEmote();
         }
+        if ((e.code === 'Escape' || e.code === 'KeyP') && this.screen === 'playing') {
+          this.togglePause();
+        }
         if (e.code === 'KeyR' && this.screen === 'playing') {
           if (this.mode === 'mission') this.startMission(this.currentStageId);
           else if (this.mode === 'daily') this.startDailyChallenge();
-          else if (this.mode === 'royale') this.startRoyaleMatch();
         }
       }
       this.keys.add(e.code);
@@ -1734,6 +1534,7 @@ class CloudClimbGame {
       this.audio.setPaused(false);
     });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.screen === 'playing' && !this.paused) this.openPause();
       this.audio.setPaused(document.hidden || this.paused);
     });
 
@@ -1868,10 +1669,71 @@ class CloudClimbGame {
     dashBtn.addEventListener('touchcancel', endDash);
   }
 
+  private pauseModal = document.getElementById('pause-modal')!;
+  private startBtnWasDown = false;
+
+  private togglePause(): void {
+    if (this.pauseModal.classList.contains('hidden')) this.openPause();
+    else this.closePause();
+  }
+
+  private openPause(): void {
+    if (this.screen !== 'playing') return;
+    this.paused = true;
+    this.audio.setPaused(true);
+    this.keys.clear();
+    const lang = this.save.language;
+    document.getElementById('pause-title')!.textContent = t(lang, 'pauseTitle');
+    document.getElementById('pause-resume-btn')!.textContent = t(lang, 'pauseResume');
+    document.getElementById('pause-restart-btn')!.textContent = t(lang, 'pauseRestart');
+    document.getElementById('pause-home-btn')!.textContent = t(lang, 'pauseHome');
+    this.pauseModal.classList.remove('hidden');
+    setTouchGamepad(false);
+    (document.getElementById('pause-resume-btn') as HTMLButtonElement).focus();
+  }
+
+  private closePause(): void {
+    if (this.pauseModal.classList.contains('hidden')) return;
+    this.pauseModal.classList.add('hidden');
+    this.paused = false;
+    this.audio.setPaused(false);
+    this.timer.update(performance.now());
+    this.timer.getDelta();
+    if (this.screen === 'playing') this.enableGameplayTouchControls();
+  }
+
+  private bindPauseMenu(): void {
+    document.getElementById('pause-resume-btn')!.addEventListener('click', () => {
+      this.audio.playClick();
+      this.closePause();
+    });
+    document.getElementById('pause-restart-btn')!.addEventListener('click', () => {
+      this.audio.playClick();
+      this.closePause();
+      if (this.mode === 'mission') this.startMission(this.currentStageId);
+      else if (this.mode === 'daily') this.startDailyChallenge();
+    });
+    document.getElementById('pause-home-btn')!.addEventListener('click', () => {
+      this.audio.playClick();
+      this.closePause();
+      this.enterLobby();
+    });
+  }
+
+  /** Gamepad Start (button 9) toggles the pause menu; edge-triggered so holding it doesn't flicker. */
+  private pollPauseButton(): void {
+    const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let down = false;
+    for (const gp of gamepads) if (gp?.buttons[9]?.pressed) down = true;
+    if (down && !this.startBtnWasDown && this.screen === 'playing') this.togglePause();
+    this.startBtnWasDown = down;
+  }
+
   private loop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
     this.timer.update(now);
     const dt = Math.min(0.05, this.timer.getDelta());
+    this.pollPauseButton();
 
     if (!this.paused) {
       if (this.hitStopTimer > 0) {
@@ -1884,7 +1746,7 @@ class CloudClimbGame {
           this.accumulator -= FIXED_DT;
         }
         this.updateCamera(dt);
-        this.world.syncClimbers(this.climbers, this.mode === 'royale', dt);
+        this.world.syncClimbers(this.climbers, false, dt);
         this.world.updateLevelVisuals(
           this.level,
           this.elapsed,
@@ -1913,7 +1775,6 @@ class CloudClimbGame {
         starsCollected: 0,
         elapsed: 0,
         lavaY: this.lavaY,
-        roomCode: null,
         summitRush: false,
         lavaDanger: false,
         player: { x: 0, y: 0, z: 0, grounded: false, alive: true },
@@ -1925,7 +1786,7 @@ class CloudClimbGame {
           this.stepSimulation(FIXED_DT);
         }
         this.updateCamera(FIXED_DT);
-        this.world.syncClimbers(this.climbers, this.mode === 'royale', FIXED_DT);
+        this.world.syncClimbers(this.climbers, false, FIXED_DT);
         this.world.updateLevelVisuals(
           this.level,
           this.elapsed,
@@ -1947,7 +1808,6 @@ class CloudClimbGame {
       },
       startMission: (stageId: number) => this.startMission(stageId),
       startDailyChallenge: () => this.startDailyChallenge(),
-      startRoyaleQuick: () => this.network.quickPlay(this.save.nickname, this.save.selectedSkin),
       teleportToSummit: () => {
         if (!this.localClimber) return;
         this.localClimber.x = this.level.crownPos.x;
@@ -2035,7 +1895,6 @@ class CloudClimbGame {
     window.game.state.starsCollected = this.localClimber.starsCollected;
     window.game.state.elapsed = Number(this.elapsed.toFixed(2));
     window.game.state.lavaY = Number(this.lavaY.toFixed(2));
-    window.game.state.roomCode = this.network.roomCode;
     window.game.state.equippedHat = this.save.equippedHat;
     window.game.state.equippedGlider = this.save.equippedGlider;
     window.game.state.isGliding = this.localClimber.isGliding;

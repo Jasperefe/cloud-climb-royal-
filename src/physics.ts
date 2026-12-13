@@ -1165,7 +1165,7 @@ export function stepClimbers(
         const pdz = c.z - pu.z;
         if (Math.hypot(pdx, pdy, pdz) < 1.38) {
           pu.collected = true;
-          pu.respawnTimer = level.mode === 'royale' ? 10.0 : 0;
+          pu.respawnTimer = 0;
           if (pu.kind === 'shield_bubble') {
             c.hasShieldBubble = true;
           } else {
@@ -1187,7 +1187,7 @@ export function stepClimbers(
         const cdz = c.z - crate.z;
         if (Math.hypot(cdx, cdy, cdz) < hitRad) {
           crate.shattered = true;
-          crate.respawnTimer = level.mode === 'royale' ? 12.0 : 0;
+          crate.respawnTimer = 0;
           const perks: MysteryCratePerk[] = ['super_jump', 'star_magnet', 'shield_bubble', 'bonus_stars'];
           // Slight bias away from duplicate shield if player already has one
           const pool = c.hasShieldBubble ? perks.filter((k) => k !== 'shield_bubble') : perks;
@@ -1375,21 +1375,7 @@ export function stepClimbers(
         events.onEliminated(c, 'lava');
       }
     } else if (c.y < -9.5) {
-      if (level.mode === 'royale') {
-        if (hasActiveAbility(c, 'lava_bounce') && c.lavaBounceReady) {
-          c.lavaBounceReady = false;
-          c.lavaBounceInvuln = 1.25;
-          c.abilityFlashTimer = 0.85;
-          c.y = -7.5;
-          c.vy = 21.0;
-          c.grounded = false;
-          events.onLavaBounce?.(c);
-        } else {
-          c.alive = false;
-          c.eliminatedAt = elapsed;
-          events.onEliminated(c, 'void');
-        }
-      } else {
+      {
         // Respawn at last checkpoint in Mission Mode
         c.fallsBelowCp++;
         c.x = c.checkpointPos.x;

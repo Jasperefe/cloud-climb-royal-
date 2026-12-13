@@ -1,7 +1,7 @@
 import type { LanguageCode } from './i18n';
 
 export type ScreenMode = 'title' | 'playing' | 'gameover';
-export type GameModeType = 'lobby' | 'mission' | 'royale' | 'daily';
+export type GameModeType = 'lobby' | 'mission' | 'daily';
 
 export type DailyModifierId =
   | 'low_gravity'
@@ -29,7 +29,9 @@ export const DEFAULT_DAILY_PROGRESS: DailyProgress = {
   bestTimeByDate: {},
 };
 
-export const TOTAL_MISSION_LEVELS = 100;
+export const TOTAL_MISSION_LEVELS = 160;
+/** Original campaign length; difficulty curve for stages 1..100 is pinned to this. */
+export const CLASSIC_MISSION_LEVELS = 100;
 export const LEVELS_PER_ARENA = 20;
 
 export type ArenaId =
@@ -37,7 +39,10 @@ export type ArenaId =
   | 'sunset_citadel'
   | 'neon_lava_spire'
   | 'starlight_observatory'
-  | 'cosmic_crown_peak';
+  | 'cosmic_crown_peak'
+  | 'frostbite_glacier'
+  | 'thunderstorm_skyway'
+  | 'candy_bounce_kingdom';
 
 export type MissionObjectiveType =
   | 'time_trial'
@@ -391,7 +396,12 @@ export interface MissionStageDef {
   parTime3Star: number;
   parTime2Star: number;
   isBossLevel: boolean;
+  /** Signature rule for the expansion arenas (101+). */
+  signature?: ArenaSignature;
+  trampolineEvery: number;
 }
+
+export type ArenaSignature = 'glacier' | 'storm' | 'candy';
 
 const ARENA_IDS: ArenaId[] = [
   'golden_cloudlands',
@@ -399,15 +409,31 @@ const ARENA_IDS: ArenaId[] = [
   'neon_lava_spire',
   'starlight_observatory',
   'cosmic_crown_peak',
+  'frostbite_glacier',
+  'thunderstorm_skyway',
+  'candy_bounce_kingdom',
 ];
 
 function buildMissionStageDef(id: number): MissionStageDef {
   const level = Math.max(1, Math.min(TOTAL_MISSION_LEVELS, Math.floor(id)));
-  const tNorm = (level - 1) / (TOTAL_MISSION_LEVELS - 1); // 0.0 .. 1.0
+  const arenaIndex = Math.min(ARENA_IDS.length - 1, Math.floor((level - 1) / LEVELS_PER_ARENA));
+  const arenaId = ARENA_IDS[arenaIndex];
+  const signature: ArenaSignature | undefined =
+    arenaId === 'frostbite_glacier'
+      ? 'glacier'
+      : arenaId === 'thunderstorm_skyway'
+        ? 'storm'
+        : arenaId === 'candy_bounce_kingdom'
+          ? 'candy'
+          : undefined;
+  // Classic stages 1..100 keep their original curve. Expansion arenas each ramp from
+  // mid (0.5) to hard (0.9) inside their own 20 stages, since their signature rule adds challenge.
+  const localIdx = (level - 1) % LEVELS_PER_ARENA; // 0..19
+  const tNorm = signature
+    ? 0.5 + (localIdx / (LEVELS_PER_ARENA - 1)) * 0.4
+    : (level - 1) / (CLASSIC_MISSION_LEVELS - 1); // 0.0 .. 1.0
   // Brisk early-to-mid difficulty ramp so every stage feels noticeably harder than the previous one
   const tCurve = Math.pow(tNorm, 0.78);
-  const arenaIndex = Math.min(4, Math.floor((level - 1) / LEVELS_PER_ARENA));
-  const arenaId = ARENA_IDS[arenaIndex];
   const isBossLevel = level % 10 === 0;
 
   // Deterministic objective rotation with milestone stages tailored to each unlockable ability
@@ -555,7 +581,7 @@ function buildMissionStageDef(id: number): MissionStageDef {
   const parTime3Star = Math.round(estClimbSec * 1.02);
   const parTime2Star = Math.round(estClimbSec * 1.42);
 
-  return {
+  const result: MissionStageDef = {
     id: level,
     arenaId,
     arenaIndex,
@@ -610,7 +636,77 @@ function buildMissionStageDef(id: number): MissionStageDef {
     parTime3Star,
     parTime2Star,
     isBossLevel,
+    signature,
+    trampolineEvery: 9,
   };
+  if (signature) applyArenaSignature(result);
+  return result;
+}
+
+/**
+ * Expansion arenas each bend the shared tower generator around one signature rule so they
+ * play differently from the classic five, not just look different.
+ */
+function applyArenaSignature(d: MissionStageDef): void {
+  const local = ((d.id - 1) % LEVELS_PER_ARENA) / (LEVELS_PER_ARENA - 1); // 0..1 inside the arena
+  if (d.signature === 'glacier') {
+    // FROSTBITE GLACIER: every tile is slick ice. Momentum control is the whole game.
+    // No lava (it's frozen!) and no crumbling tiles; instead wider ice slabs, ice slides and tilting floes.
+    if (d.objectiveType === 'rising_lava') d.objectiveType = 'star_collector';
+    if (d.objectiveType === 'star_collector') {
+      d.objectiveIcon = '★';
+      d.targetStars = Math.round(10 + local * 10);
+    }
+    d.hasLava = false;
+    d.disappearingRatio = 0;
+    d.hasDisappearing = false;
+    d.platformWidth = Number((d.platformWidth + 0.55).toFixed(2));
+    d.conveyorRatio = 0.2;
+    d.conveyorSpeed = Number((3.6 + local * 1.6).toFixed(2));
+    d.seesawRatio = 0.16;
+    d.movingRatio = Number((0.12 + local * 0.08).toFixed(3));
+    d.movingSpeed = Number((d.movingSpeed * 0.7).toFixed(2));
+    d.windmillInterval = Math.max(4, d.windmillInterval + 1);
+    d.windmillSpeed = Number((d.windmillSpeed * 0.75).toFixed(2));
+    d.shockwaveCount = 0;
+    d.hasShockwaves = false;
+    d.geyserCount = 0;
+  } else if (d.signature === 'storm') {
+    // THUNDERSTORM SKYWAY: almost nothing stands still. Storm-tossed platforms, thunder
+    // shockwaves on a fast beat, and updraft geysers & wind rings to ride between gaps.
+    d.movingRatio = Number((0.48 + local * 0.14).toFixed(3));
+    d.movingSpeed = Number((d.movingSpeed * 0.85).toFixed(2));
+    d.disappearingRatio = Number((d.disappearingRatio * 0.25).toFixed(3));
+    d.conveyorRatio = 0.04;
+    d.seesawRatio = 0.04;
+    d.hasShockwaves = true;
+    d.shockwaveCount = 5 + Math.round(local * 3);
+    d.shockwavePeriod = Number(Math.max(1.7, 2.6 - local * 0.8).toFixed(2));
+    d.geyserCount = 6 + Math.round(local * 3);
+    d.zipRingCount = 7;
+    d.hasWindmills = false;
+    d.platformWidth = Number((d.platformWidth + 0.3).toFixed(2));
+    d.hasLava = d.objectiveType === 'rising_lava' || d.objectiveType === 'cosmic_crown';
+  } else if (d.signature === 'candy') {
+    d.hasLava = d.objectiveType === 'rising_lava' || d.objectiveType === 'cosmic_crown';
+    // CANDY BOUNCE KINGDOM: a sugar-rush tower of trampolines, pop-up pads and bumpers.
+    // You spend more time in the air than on the ground - aim your landings!
+    d.trampolineEvery = 3;
+    d.hasTrampolines = true;
+    d.popUpPadCount = 6 + Math.round(local * 2);
+    d.hasBumpers = true;
+    d.bumperInterval = 2;
+    d.mysteryCrateCount = 5;
+    d.rainbowGateCount = 4;
+    d.hasWindmills = false;
+    d.hasPendulums = true;
+    d.pendulumCount = 4 + Math.round(local * 3);
+    d.disappearingRatio = Number((d.disappearingRatio * 0.35).toFixed(3));
+    d.conveyorRatio = 0.03;
+    d.seesawRatio = 0.08;
+    d.movingRatio = Number((d.movingRatio * 0.6).toFixed(3));
+    d.comboFeverEnabled = true;
+  }
 }
 
 export const MISSION_STAGES: MissionStageDef[] = Array.from(
@@ -898,9 +994,6 @@ export interface LevelBlueprint {
 
 export function isAbilityStageSynergy(abilityId: AbilityId, level: LevelBlueprint): boolean {
   if (level.mode === 'lobby') return false;
-  if (level.mode === 'royale') {
-    return abilityId === 'turbo_dash' || abilityId === 'lava_bounce';
-  }
   if (level.mode === 'daily') {
     const mods = level.dailyModifiers ?? [];
     if (abilityId === 'lava_bounce' && (level.lavaEnabled || mods.includes('lava_rush'))) return true;
@@ -915,11 +1008,11 @@ export function isAbilityStageSynergy(abilityId: AbilityId, level: LevelBlueprin
     case 'star_magnet':
       return def.objectiveType === 'star_collector' || level.stars.length > 0;
     case 'turbo_dash':
-      return def.objectiveType === 'time_trial' || def.objectiveType === 'checkpoint_gauntlet';
+      return def.objectiveType === 'time_trial' || def.objectiveType === 'checkpoint_gauntlet' || def.signature === 'storm';
     case 'spring_boots':
-      return def.arenaId === 'sunset_citadel' || def.objectiveType === 'checkpoint_gauntlet' || def.stepDy >= 1.6;
+      return def.arenaId === 'sunset_citadel' || def.signature === 'candy' || def.objectiveType === 'checkpoint_gauntlet' || def.stepDy >= 1.6;
     case 'cloud_glide':
-      return def.hasDisappearing || def.hasMoving || def.arenaId === 'neon_lava_spire';
+      return def.signature === 'glacier' || def.hasDisappearing || def.hasMoving || def.arenaId === 'neon_lava_spire';
     case 'sky_hop':
       return def.arenaId === 'starlight_observatory' || def.arenaId === 'cosmic_crown_peak' || def.objectiveType === 'cosmic_crown';
     case 'lava_bounce':
@@ -1027,7 +1120,6 @@ export interface GameHandle {
     starsCollected: number;
     elapsed: number;
     lavaY: number;
-    roomCode: string | null;
     equippedHat?: HatId;
     equippedGlider?: GliderId;
     isGliding?: boolean;
@@ -1076,7 +1168,6 @@ export interface GameHandle {
   resume(): void;
   startMission(stageId: number): void;
   startDailyChallenge?(): void;
-  startRoyaleQuick(): void;
   teleportToSummit(): void;
   teleportToFinalStep?(): void;
   equipHat?(hatId: HatId): void;

@@ -10,8 +10,7 @@
   {
     "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
-      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
     }
   }
   </script>
@@ -248,6 +247,13 @@
       box-shadow: 0 4px 0 var(--ink);
     }
 
+    .pause-panel { max-width: 340px; }
+    .pause-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .pause-actions .vec-btn { font-size: 20px; padding: 12px 18px; }
+    .vec-btn:focus-visible, .arena-tab:focus-visible, .stage-tile:focus-visible, button:focus-visible {
+      outline: 4px solid #ffe066;
+      outline-offset: 3px;
+    }
     .btn-sky { background: linear-gradient(180deg, #56ccf9 0%, #0ea5e9 55%, #0284c7 100%); }
     .btn-coral { background: linear-gradient(180deg, #ff8593 0%, #ff4f62 55%, #e11d48 100%); }
     .btn-gold { background: linear-gradient(180deg, #ffe77a 0%, #ffc426 55%, #f59e0b 100%); color: var(--ink); text-shadow: 0 1px 0 rgba(255,255,255,0.65); }
@@ -760,12 +766,31 @@
     /* Mission Stage Select (100 Levels across 5 Arenas) */
     .arena-tabs {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 7px;
     }
 
+    .arena-banner-hint {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 3px;
+    }
+    .arena-tab-new {
+      position: absolute;
+      top: -7px;
+      right: -5px;
+      background: #ff3d7f;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
+    }
     .arena-tab {
       border: 2.5px solid var(--ink);
+      position: relative;
       border-radius: 14px;
       padding: 6px 4px;
       display: flex;
@@ -2372,7 +2397,6 @@
           <span id="daily-btn-label">📅 DAILY SKY</span>
           <span id="daily-btn-badge" class="daily-btn-badge">✨</span>
         </button>
-        <button id="btn-multiplayer-mode" class="vec-btn btn-coral mode-btn">👑 MULTIPLAYER</button>
       </div>
     </div>
 
@@ -2469,6 +2493,16 @@
     </div>
 
     <!-- MISSION SELECT MODAL -->
+    <div id="pause-modal" class="panel-backdrop hidden interactive">
+      <div class="vec-panel pause-panel">
+        <h2 id="pause-title" class="panel-title" style="text-align:center;">⏸ PAUSED</h2>
+        <div class="pause-actions">
+          <button id="pause-resume-btn" class="vec-btn btn-mint">▶ RESUME</button>
+          <button id="pause-restart-btn" class="vec-btn btn-sky">↻ RESTART</button>
+          <button id="pause-home-btn" class="vec-btn btn-cream">⌂ HOME</button>
+        </div>
+      </div>
+    </div>
     <div id="mission-modal" class="panel-backdrop hidden interactive">
       <div class="vec-panel">
         <div class="panel-header">
@@ -2514,50 +2548,7 @@
     </div>
 
     <!-- MULTIPLAYER LOBBY MODAL -->
-    <div id="mp-modal" class="panel-backdrop hidden interactive">
-      <div class="vec-panel">
-        <div class="panel-header">
-          <h2 id="mp-modal-title" class="panel-title">👑 MULTIPLAYER ROYALE</h2>
-          <button id="mp-close-btn" class="vec-btn btn-coral icon-btn" aria-label="Close">✕</button>
-        </div>
-
-        <div id="mp-choice-view" class="mp-options">
-          <div class="mp-card">
-            <div id="mp-quick-title" class="mp-card-title">⚡ QUICK PLAY</div>
-            <button id="mp-quick-btn" class="vec-btn btn-coral">PLAY NOW</button>
-          </div>
-
-          <div class="mp-card">
-            <div id="mp-create-title" class="mp-card-title">🏠 CREATE ROOM</div>
-            <button id="mp-create-btn" class="vec-btn btn-sky">CREATE</button>
-          </div>
-
-          <div class="mp-card">
-            <div id="mp-join-title" class="mp-card-title">🔑 JOIN CODE</div>
-            <input id="mp-join-input" class="code-input" type="text" maxlength="5" placeholder="CLIMB" aria-label="Room Code">
-            <button id="mp-join-btn" class="vec-btn btn-mint">JOIN</button>
-          </div>
-        </div>
-
-        <div id="mp-room-view" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
-          <div class="room-code-banner">
-            <div>
-              <div id="room-code-label" style="font-size:12px;font-weight:700;color:var(--ink-soft);">ROOM CODE</div>
-              <div id="room-code-display" class="room-code-text">CLIMB</div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="mp-copy-btn" class="vec-btn btn-gold">COPY CODE</button>
-              <button id="mp-start-btn" class="vec-btn btn-mint">START MATCH</button>
-            </div>
-          </div>
-          <div id="roster-count" style="font-family:var(--font-display);font-size:16px;">CLIMBERS: 15 / 15</div>
-          <div id="roster-grid" class="roster-grid"></div>
-          <div style="display:flex;justify-content:flex-start;">
-            <button id="mp-leave-room-btn" class="vec-btn btn-cream" style="font-size:15px;padding:8px 16px;">← BACK</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    
 
     <!-- RESULT / PODIUM MODAL -->
     <div id="result-modal" class="panel-backdrop hidden interactive">

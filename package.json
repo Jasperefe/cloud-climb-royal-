@@ -1,0 +1,15 @@
+{
+  "name": "cloud-climb-royale",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --format=esm --target=es2020 --minify --external:three --external:three/addons/* --outfile=dist/bundle.js",
+    "typecheck": "tsc --noEmit --strict --target es2021 --module esnext --moduleResolution bundler --skipLibCheck --lib es2021,dom src/*.ts pillowfort/*.d.ts"
+  },
+  "devDependencies": {
+    "@types/three": "^0.176.0",
+    "esbuild": "^0.25.0",
+    "three": "0.186.1",
+    "typescript": "^5.6.0"
+  }
+}

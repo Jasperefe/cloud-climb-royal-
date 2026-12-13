@@ -7,7 +7,6 @@ import {
   HatId,
   HATS,
   LEVELS_PER_ARENA,
-  RoomParticipant,
   SaveData,
   SKINS,
   TOTAL_MISSION_LEVELS,
@@ -59,17 +58,14 @@ export interface UICallbacks {
   onSelectLanguage: (lang: LanguageCode) => void;
   onSelectMission: (stageId: number) => void;
   onPlayDaily: () => void;
-  onQuickPlay: () => void;
-  onCreateRoom: () => void;
-  onJoinRoom: (code: string) => void;
-  onStartRoomMatch: () => void;
-  onLeaveRoom: () => void;
   onQuickRestart: () => void;
   onReturnToTitle: () => void;
   onToggleMute: () => void;
   onTriggerEmote: () => void;
   onClickSound: () => void;
 }
+
+const ABILITY_TEASE_RANGE = 10;
 
 export class UIController {
   private cb: UICallbacks;
@@ -114,7 +110,6 @@ export class UIController {
   private btnDailyMode = document.getElementById('btn-daily-mode')!;
   private dailyBtnLabel = document.getElementById('daily-btn-label')!;
   private dailyBtnBadge = document.getElementById('daily-btn-badge')!;
-  private btnMultiplayerMode = document.getElementById('btn-multiplayer-mode')!;
 
   private dailyModal = document.getElementById('daily-modal')!;
   private dailyModalTitle = document.getElementById('daily-modal-title')!;
@@ -147,24 +142,6 @@ export class UIController {
   private arenaTabs = document.getElementById('arena-tabs')!;
   private arenaBanner = document.getElementById('arena-banner')!;
   private stageList = document.getElementById('stage-list')!;
-  private mpModal = document.getElementById('mp-modal')!;
-  private mpModalTitle = document.getElementById('mp-modal-title')!;
-  private mpChoiceView = document.getElementById('mp-choice-view')!;
-  private mpRoomView = document.getElementById('mp-room-view')!;
-  private mpQuickTitle = document.getElementById('mp-quick-title')!;
-  private mpQuickBtn = document.getElementById('mp-quick-btn')!;
-  private mpCreateTitle = document.getElementById('mp-create-title')!;
-  private mpCreateBtn = document.getElementById('mp-create-btn')!;
-  private mpJoinTitle = document.getElementById('mp-join-title')!;
-  private mpJoinInput = document.getElementById('mp-join-input') as HTMLInputElement;
-  private mpJoinBtn = document.getElementById('mp-join-btn')!;
-  private roomCodeLabel = document.getElementById('room-code-label')!;
-  private roomCodeDisplay = document.getElementById('room-code-display')!;
-  private mpCopyBtn = document.getElementById('mp-copy-btn')!;
-  private mpStartBtn = document.getElementById('mp-start-btn')!;
-  private mpLeaveRoomBtn = document.getElementById('mp-leave-room-btn')!;
-  private rosterCount = document.getElementById('roster-count')!;
-  private rosterGrid = document.getElementById('roster-grid')!;
 
   private hudModeBadge = document.getElementById('hud-mode-badge')!;
   private hudSecondary = document.getElementById('hud-secondary')!;
@@ -199,7 +176,6 @@ export class UIController {
   private fallbackTouch = document.getElementById('fallback-touch')!;
   private pulseTimeout: number | null = null;
   private bannerTimeout: number | null = null;
-  private copyTimeout: number | null = null;
 
   constructor(cb: UICallbacks) {
     this.cb = cb;
@@ -281,9 +257,6 @@ export class UIController {
           this.skinModal.classList.add('hidden');
         } else if (!this.missionModal.classList.contains('hidden')) {
           this.missionModal.classList.add('hidden');
-        } else if (!this.mpModal.classList.contains('hidden')) {
-          this.cb.onLeaveRoom();
-          this.mpModal.classList.add('hidden');
         }
       }
     });
@@ -382,69 +355,6 @@ export class UIController {
       }
     });
 
-    this.btnMultiplayerMode.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.closeLangMenu();
-      this.mpChoiceView.classList.remove('hidden');
-      this.mpRoomView.classList.add('hidden');
-      this.mpModal.classList.remove('hidden');
-    });
-    document.getElementById('mp-close-btn')!.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.cb.onLeaveRoom();
-      this.mpModal.classList.add('hidden');
-    });
-    this.mpModal.addEventListener('click', (e) => {
-      if (e.target === this.mpModal) {
-        this.cb.onClickSound();
-        this.cb.onLeaveRoom();
-        this.mpModal.classList.add('hidden');
-      }
-    });
-
-    this.mpQuickBtn.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.mpModal.classList.add('hidden');
-      this.cb.onQuickPlay();
-    });
-
-    this.mpCreateBtn.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.cb.onCreateRoom();
-    });
-
-    this.mpJoinBtn.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.cb.onJoinRoom(this.mpJoinInput.value || 'CLIMB');
-    });
-
-    this.mpCopyBtn.addEventListener('click', () => {
-      this.cb.onClickSound();
-      const code = this.roomCodeDisplay.textContent || '';
-      if (navigator.clipboard && code) {
-        navigator.clipboard.writeText(code).catch(() => {});
-      }
-      this.mpCopyBtn.textContent = t(this.lang, 'copied');
-      if (this.copyTimeout !== null) window.clearTimeout(this.copyTimeout);
-      this.copyTimeout = window.setTimeout(() => {
-        this.mpCopyBtn.textContent = t(this.lang, 'copyCode');
-        this.copyTimeout = null;
-      }, 1200);
-    });
-
-    this.mpStartBtn.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.mpModal.classList.add('hidden');
-      this.cb.onStartRoomMatch();
-    });
-
-    this.mpLeaveRoomBtn.addEventListener('click', () => {
-      this.cb.onClickSound();
-      this.cb.onLeaveRoom();
-      this.mpRoomView.classList.add('hidden');
-      this.mpChoiceView.classList.remove('hidden');
-    });
-
     this.titleEmoteBtn.addEventListener('click', () => this.cb.onTriggerEmote());
     this.hudEmoteBtn.addEventListener('click', () => this.cb.onTriggerEmote());
     this.resultEmoteBtn.addEventListener('click', () => this.cb.onTriggerEmote());
@@ -505,7 +415,6 @@ export class UIController {
     this.gliderOpenLabel.textContent = t(lang, 'glidersBtn');
     this.btnMissionMode.textContent = t(lang, 'missionModeBtn');
     this.dailyBtnLabel.textContent = t(lang, 'dailyBtn');
-    this.btnMultiplayerMode.textContent = t(lang, 'multiplayerBtn');
 
     // Modals
     this.langModalTitle.textContent = getLanguageModalTitle(lang);
@@ -523,18 +432,6 @@ export class UIController {
           ? t(lang, 'hatShopTitle')
           : t(lang, 'chooseClimber');
     this.missionModalTitle.textContent = t(lang, 'missionModalTitle');
-    this.mpModalTitle.textContent = t(lang, 'mpModalTitle');
-    this.mpQuickTitle.textContent = t(lang, 'quickPlay');
-    this.mpQuickBtn.textContent = t(lang, 'playNow');
-    this.mpCreateTitle.textContent = t(lang, 'createRoom');
-    this.mpCreateBtn.textContent = t(lang, 'create');
-    this.mpJoinTitle.textContent = t(lang, 'joinCode');
-    this.mpJoinBtn.textContent = t(lang, 'join');
-    this.roomCodeLabel.textContent = t(lang, 'roomCodeLabel');
-    this.mpCopyBtn.textContent = t(lang, 'copyCode');
-    this.mpStartBtn.textContent = t(lang, 'startMatch');
-    this.mpLeaveRoomBtn.textContent = t(lang, 'backBtn');
-
     // HUD & Touch
     this.dashLabel.textContent = t(lang, 'dashLabel');
     this.gliderBadgeName.textContent = t(lang, 'hudGlider');
@@ -583,6 +480,7 @@ export class UIController {
       ? `${abName} — ${getAbilityDesc(this.lang, skin.id)}`
       : `${abName} · ${t(this.lang, 'unlockStage', { stage: skin.abilityUnlockStage })}`;
     this.titleAbilityChip.classList.toggle('locked', !abUnlocked);
+    this.titleAbilityChip.classList.toggle('hidden', !abUnlocked && skin.abilityUnlockStage - getEffectiveUnlockedStage(save) > ABILITY_TEASE_RANGE);
     this.skinStarsSummary.textContent = `★ ${progressStars} · ${t(this.lang, 'stageBadge', { id: getEffectiveUnlockedStage(save) })}`;
     this.missionStarsSummary.textContent = `★ ${totalMissionStars} / ${TOTAL_MISSION_LEVELS * 3}`;
     this.updateMuteIcons(save.muted);
@@ -835,6 +733,7 @@ export class UIController {
         <span class="arena-tab-icon">${arena.icon}</span>
         <span class="arena-tab-range">${arena.levelStart}–${arena.levelEnd}</span>
         <span class="arena-tab-stars">${arenaUnlocked ? `★${earned}` : '🔒'}</span>
+        ${arena.signatureHintKey && earned === 0 ? '<span class="arena-tab-new">NEW</span>' : ''}
       `;
       tab.title = getArenaName(this.lang, arena.index);
       tab.addEventListener('click', () => {
@@ -863,6 +762,7 @@ export class UIController {
         <div>
           <div class="arena-banner-title">${arenaTitle}</div>
           <div class="arena-banner-sub">${rangeLabel} · ★ ${arenaStars} / 60</div>
+          ${activeArena.signatureHintKey ? `<div class="arena-banner-hint">${t(this.lang, activeArena.signatureHintKey)}</div>` : ''}
         </div>
       </div>
       <button id="arena-play-next-btn" type="button" class="vec-btn btn-mint arena-play-next-btn">${t(this.lang, 'playNextBtn', { id: nextLv })}</button>
@@ -915,22 +815,6 @@ export class UIController {
     }
   }
 
-  public showRoomLobby(code: string, participants: RoomParticipant[]): void {
-    this.mpChoiceView.classList.add('hidden');
-    this.mpRoomView.classList.remove('hidden');
-    this.roomCodeDisplay.textContent = code;
-    this.rosterCount.textContent = t(this.lang, 'climbersCount', { count: participants.length });
-    this.rosterGrid.innerHTML = '';
-    for (const p of participants) {
-      const skin = SKINS[p.skinId % SKINS.length] ?? SKINS[0];
-      const unlocked = this.lastSave ? isAbilityUnlocked(this.lastSave, p.skinId) : false;
-      const div = document.createElement('div');
-      div.className = `roster-slot${p.isLocal ? ' is-me' : ''}`;
-      div.innerHTML = `<span class="skin-dot" style="background:${skin.bodyColor};width:12px;height:12px;"></span><span style="overflow:hidden;text-overflow:ellipsis;">${p.name}</span><span style="margin-inline-start:auto;font-size:13px;opacity:${unlocked ? '1' : '0.55'};">${unlocked ? skin.abilityIcon : '🔒'}</span>`;
-      this.rosterGrid.appendChild(div);
-    }
-  }
-
   public showTitle(): void {
     this.closeLangMenu();
     this.titleScreen.classList.remove('hidden');
@@ -940,7 +824,6 @@ export class UIController {
     this.skinModal.classList.add('hidden');
     this.missionModal.classList.add('hidden');
     this.dailyModal.classList.add('hidden');
-    this.mpModal.classList.add('hidden');
     this.centerBanner.classList.add('hidden');
     this.setTensionState(false, false);
   }
@@ -951,7 +834,6 @@ export class UIController {
     this.skinModal.classList.add('hidden');
     this.missionModal.classList.add('hidden');
     this.dailyModal.classList.add('hidden');
-    this.mpModal.classList.add('hidden');
     this.resultModal.classList.add('hidden');
     this.hud.classList.remove('hidden');
     this.setTensionState(false, false);
@@ -1006,6 +888,7 @@ export class UIController {
       fill: number; // 0..1
       accent: string;
       tooltip?: string;
+      lockedStage?: number;
     };
   }): void {
     this.hudModeBadge.textContent = params.modeBadge;
@@ -1064,6 +947,10 @@ export class UIController {
 
     // Update Unique Character Ability HUD badge
     const ab = params.ability;
+    // Hide far-off locked abilities so new players aren't shown goals dozens of stages away
+    const curStage = this.lastSave ? getEffectiveUnlockedStage(this.lastSave) : 1;
+    const lockedFar = ab.state === 'locked' && (ab.lockedStage ?? 0) - curStage > ABILITY_TEASE_RANGE;
+    this.abilityBadge.classList.toggle('hidden', lockedFar);
     this.abilityBadgeIcon.textContent = ab.icon;
     this.abilityBadgeName.textContent = ab.name;
     this.abilityBadgeStatus.textContent = ab.statusText;
@@ -1132,37 +1019,6 @@ export class UIController {
       this.resultActions.appendChild(this.makeBtn(t(this.lang, 'nextStageBtn'), 'btn-mint', params.onNext));
     }
     this.resultActions.appendChild(this.makeBtn(t(this.lang, 'stagesBtn'), 'btn-sky', params.onStages));
-  }
-
-  public showRoyalePodium(params: {
-    localPlacement: number;
-    standings: { rank: number; name: string; isLocal: boolean; status: string }[];
-    onPlayAgain: () => void;
-    onMenu: () => void;
-  }): void {
-    this.resultModal.classList.remove('hidden');
-    this.resultStars.classList.add('hidden');
-    this.resultPodium.classList.remove('hidden');
-
-    this.resultTitle.textContent =
-      params.localPlacement === 1
-        ? t(this.lang, 'crownVictory')
-        : t(this.lang, 'finishedRank', { rank: params.localPlacement });
-    this.resultSubtitle.textContent = t(this.lang, 'rankOfTotal', { rank: params.localPlacement });
-
-    this.resultPodium.innerHTML = '';
-    for (const row of params.standings) {
-      const div = document.createElement('div');
-      const rankClass = row.rank <= 3 ? ` rank-${row.rank}` : '';
-      div.className = `podium-row${rankClass}${row.isLocal ? ' is-me' : ''}`;
-      const medal = row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`;
-      div.innerHTML = `<span>${medal} ${row.name}</span><span style="font-size:14px;color:var(--ink-soft);">${row.status}</span>`;
-      this.resultPodium.appendChild(div);
-    }
-
-    this.resultActions.innerHTML = '';
-    this.resultActions.appendChild(this.makeBtn(t(this.lang, 'playAgainBtn'), 'btn-coral', params.onPlayAgain));
-    this.resultActions.appendChild(this.makeBtn(t(this.lang, 'lobbyBtn'), 'btn-sky', params.onMenu));
   }
 
   public setFallbackTouchVisible(visible: boolean): void {

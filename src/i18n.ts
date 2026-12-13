@@ -1,3 +1,4 @@
+import { getExpansionString, type ExpansionKey } from './i18n_expansion';
 import { DAILY_TRANSLATIONS, DailyTranslationKey } from './i18n_daily';
 import { SUPER_EXCITING_TRANSLATIONS, SuperExcitingKey } from './i18n_exciting';
 
@@ -236,7 +237,8 @@ export type AnyTranslationKey =
   | HatShopKey
   | GliderShopKey
   | DailyTranslationKey
-  | SuperExcitingKey;
+  | SuperExcitingKey
+  | ExpansionKey;
 
 type TranslationTable = Record<TranslationKey, string>;
 
@@ -3628,6 +3630,7 @@ export function t(
   const daily = DAILY_TRANSLATIONS[lang] ?? DAILY_TRANSLATIONS.en;
   const superEx = SUPER_EXCITING_TRANSLATIONS[lang] ?? SUPER_EXCITING_TRANSLATIONS.en;
   let str =
+    getExpansionString(lang, key) ??
     (table as Record<string, string>)[key] ??
     (extra as Record<string, string>)[key] ??
     (excite as Record<string, string>)[key] ??
@@ -3749,14 +3752,14 @@ export function getSkinName(lang: LanguageCode, skinId: number): string {
 }
 
 export function getArenaName(lang: LanguageCode, arenaIndex: number): string {
-  const clamped = Math.max(0, Math.min(4, Math.floor(arenaIndex)));
-  const key = `arena${clamped}Name` as ExtraTranslationKey;
+  const clamped = Math.max(0, Math.min(7, Math.floor(arenaIndex)));
+  const key = `arena${clamped}Name` as AnyTranslationKey;
   return t(lang, key);
 }
 
 export function getStageName(lang: LanguageCode, stageId: number): string {
-  const clamped = Math.max(1, Math.min(100, Math.floor(stageId)));
-  const arenaIndex = Math.min(4, Math.floor((clamped - 1) / 20));
+  const clamped = Math.max(1, Math.min(160, Math.floor(stageId)));
+  const arenaIndex = Math.min(7, Math.floor((clamped - 1) / 20));
   return `${getArenaName(lang, arenaIndex)} #${clamped}`;
 }
 

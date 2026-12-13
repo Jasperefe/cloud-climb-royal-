@@ -5728,7 +5728,11 @@ export class WorldRenderer {
         ? '#ff5733'
         : theme.islandStyle === 'cosmic_peak'
           ? '#c084fc'
-          : '#bfefff';
+          : theme.islandStyle === 'candy'
+            ? '#ffb3d9'
+            : theme.islandStyle === 'storm'
+              ? '#93c5fd'
+              : '#bfefff';
     const waterfallMat = new THREE.MeshBasicMaterial({
       color: waterfallColor,
       transparent: true,
@@ -5875,6 +5879,91 @@ export class WorldRenderer {
         gimbal.add(r1, r2, core);
         grp.add(gimbal);
         this.islandSpinners.push({ obj: gimbal, speed: (i % 2 === 0 ? 1 : -1) * (0.45 + (i % 3) * 0.18) });
+      } else if (theme.islandStyle === 'glacier') {
+        // Frostbite Glacier: clusters of jagged ice-crystal spires & a frozen arch
+        const crystalMat = new THREE.MeshStandardMaterial({
+          color: '#dff6ff',
+          emissive: '#7dd3fc',
+          emissiveIntensity: 0.25,
+          roughness: 0.08,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.88,
+          flatShading: true,
+        });
+        const spireCount = 2 + (i % 3);
+        for (let t = 0; t < spireCount; t++) {
+          const ta = t * 2.3 + i * 0.6;
+          const tr = rad * (0.2 + (t % 2) * 0.28);
+          const h = 2.4 + ((i + t) % 4) * 0.9;
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(0.55 + (t % 2) * 0.25, h, 6), crystalMat);
+          spire.position.set(Math.cos(ta) * tr, 1.2 + h * 0.5, Math.sin(ta) * tr);
+          spire.rotation.z = (t % 2 === 0 ? 1 : -1) * 0.18;
+          grp.add(spire);
+        }
+        if (i % 3 === 0) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(rad * 0.48, 0.3, 8, 24, Math.PI), crystalMat);
+          arch.position.y = 1.2;
+          arch.rotation.y = angle;
+          grp.add(arch);
+        }
+      } else if (theme.islandStyle === 'storm') {
+        // Thunderstorm Skyway: iron lightning rods with crackling glowing coils
+        const rodMat = new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.4, metalness: 0.8 });
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 6.2, 10), rodMat);
+        rod.position.y = 4.2;
+        grp.add(rod);
+        const coil = new THREE.Group();
+        coil.position.y = 5.2;
+        for (let c = 0; c < 3; c++) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55 + c * 0.22, 0.08, 8, 28), accentGlowMat);
+          ring.position.y = c * 0.55;
+          ring.rotation.x = Math.PI / 2;
+          coil.add(ring);
+        }
+        const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), accentGlowMat);
+        orb.position.y = 2.1;
+        coil.add(orb);
+        grp.add(coil);
+        this.islandSpinners.push({ obj: coil, speed: (i % 2 === 0 ? 1 : -1) * 1.6 });
+        if (i % 2 === 1) {
+          const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(rad * 0.3, 0), rockMat);
+          boulder.position.set(rad * 0.45, 1.6, -rad * 0.2);
+          grp.add(boulder);
+        }
+      } else if (theme.islandStyle === 'candy') {
+        // Candy Bounce Kingdom: giant swirl lollipops, gumdrops & candy-cane arches
+        const stickMat = new THREE.MeshStandardMaterial({ color: '#fffaf5', roughness: 0.3 });
+        const popCount = 1 + (i % 2);
+        for (let t = 0; t < popCount; t++) {
+          const ta = t * 2.6 + i * 0.9;
+          const tr = rad * (0.25 + t * 0.3);
+          const h = 2.6 + ((i + t) % 3) * 0.7;
+          const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, h, 10), stickMat);
+          stick.position.set(Math.cos(ta) * tr, 1.2 + h * 0.5, Math.sin(ta) * tr);
+          grp.add(stick);
+          const candy = new THREE.Group();
+          candy.position.set(Math.cos(ta) * tr, 1.2 + h + 0.7, Math.sin(ta) * tr);
+          const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.28, 28), capMats[(i + t) % capMats.length]);
+          disc.rotation.x = Math.PI / 2;
+          const swirl = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.12, 8, 28), stickMat);
+          swirl.position.z = 0.15;
+          candy.add(disc, swirl);
+          grp.add(candy);
+          this.islandSpinners.push({ obj: candy, speed: (t % 2 === 0 ? 1 : -1) * 0.9 });
+        }
+        for (let g = 0; g < 3; g++) {
+          const ga = g * 2.1 + i;
+          const drop = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), capMats[(i + g + 1) % capMats.length]);
+          drop.position.set(Math.cos(ga) * rad * 0.6, 1.2, Math.sin(ga) * rad * 0.6);
+          grp.add(drop);
+        }
+        if (i % 3 === 2) {
+          const cane = new THREE.Mesh(new THREE.TorusGeometry(rad * 0.42, 0.22, 10, 28, Math.PI), accentGlowMat);
+          cane.position.y = 1.2;
+          cane.rotation.y = angle;
+          grp.add(cane);
+        }
       } else {
         // Cosmic Crown Peak: floating celestial golden sanctuaries with orbiting halos & prism crystals
         const prism = new THREE.Mesh(new THREE.OctahedronGeometry(rad * 0.38, 0), accentGlowMat);

@@ -17,14 +17,6 @@ import {
 } from './types';
 import { getArenaTheme } from './arenas';
 
-const ROYALE_PALETTE = [
-  '#38bdf8', // Sky Blue
-  '#ff6b6b', // Coral
-  '#ffd166', // Sunny Gold
-  '#10d998', // Mint
-  '#a78bfa', // Lavender
-  '#fb923c', // Tangerine
-];
 
 /**
  * Deterministic seeded PRNG (Mulberry32) so every level 1..100 has a unique, reproducible layout.
@@ -800,14 +792,14 @@ export function buildMissionLevel(stageId: number): LevelBlueprint {
       !prevWasDisappearing &&
       i >= trampolineStartStep &&
       i < totalSteps - 2 &&
-      i % 9 === 3
+      i % def.trampolineEvery === (def.trampolineEvery === 9 ? 3 : 1)
     ) {
       // Bright, unmistakable Bouncy Spring Trampoline pad (Stage 3+, mid-upper tower)
       kind = 'trampoline';
       w = Math.max(3.2, def.platformWidth + 0.15);
       d = w;
-      color = '#ff4d94';
-      extra.boostPower = 18.2;
+      color = def.signature === 'candy' ? (i % 2 === 0 ? '#ff7ac8' : '#7dd3fc') : '#ff4d94';
+      extra.boostPower = def.signature === 'candy' ? 16.4 : 18.2;
       prevWasDisappearing = false;
     } else if (
       canPlaceHazard &&
@@ -916,6 +908,17 @@ export function buildMissionLevel(stageId: number): LevelBlueprint {
       w = Math.max(2.25, def.platformWidth + sizeVar);
       d = Math.max(2.25, def.platformWidth + (rng() - 0.5) * 0.30);
       prevWasDisappearing = false;
+    }
+
+    // Frostbite Glacier: every walkable tile except checkpoints, pads and the final ledge is slick ice
+    if (
+      def.signature === 'glacier' &&
+      !isFinalStep &&
+      kind !== 'checkpoint' &&
+      kind !== 'boost' &&
+      kind !== 'trampoline'
+    ) {
+      extra.isIcy = true;
     }
 
     platforms.push(makePlatform(nextId++, kind, px, curY, pz, w, 0.88, d, color, extra));
@@ -1298,322 +1301,6 @@ export function buildMissionLevel(stageId: number): LevelBlueprint {
   };
 }
 
-/**
- * Grand 15-Climber Battle Royale Sky Tower
- */
-export function buildRoyaleLevel(): LevelBlueprint {
-  const platforms: PlatformDef[] = [];
-  const windmills: WindmillDef[] = [];
-  const bumpers: BumperDef[] = [];
-  const powerUps: PowerUpDef[] = [];
-  const windRings: WindRingDef[] = [];
-  let nextId = 0;
-
-  // Big circular-ish starting deck for 15 climbers
-  platforms.push(makePlatform(nextId++, 'normal', 0, 0, 0, 14, 1.3, 14, '#ffffff'));
-
-  const totalSteps = 32;
-  const spiralRadius = 8.4;
-  let angle = -Math.PI * 0.5;
-  let curY = 0;
-  let prevX = 0;
-  let prevZ = -5.5;
-
-  for (let i = 1; i <= totalSteps; i++) {
-    curY += 1.58;
-    let px: number;
-    let pz: number;
-
-    if (i === 1) {
-      px = 0;
-      pz = -8.2;
-    } else {
-      angle += 0.42;
-      const r = spiralRadius + Math.cos(i * 0.7) * 1.15;
-      px = Math.cos(angle) * r;
-      pz = Math.sin(angle) * r - 1.5;
-    }
-
-    const isCheckpoint = i === 11 || i === 22;
-    const isFinalStep = i === totalSteps;
-
-    const dx = px - prevX;
-    const dz = pz - prevZ;
-    const dist = Math.hypot(dx, dz);
-    const maxStepDist = isCheckpoint ? 4.65 : 4.28;
-    if (dist > maxStepDist) {
-      const s = maxStepDist / dist;
-      px = prevX + dx * s;
-      pz = prevZ + dz * s;
-    }
-
-    let kind: PlatformKind = 'normal';
-    let w = 4.15;
-    let d = 4.15;
-    let color = ROYALE_PALETTE[i % ROYALE_PALETTE.length];
-    const extra: Partial<PlatformDef> = {};
-
-    if (isFinalStep) {
-      kind = 'normal';
-      w = 4.6;
-      d = 4.6;
-    } else if (isCheckpoint) {
-      kind = 'checkpoint';
-      w = 6.0;
-      d = 6.0;
-      color = '#ffffff';
-      extra.checkpointIndex = i === 11 ? 1 : 2;
-    } else if (i === 13 || i === 28) {
-      // Tilting Seesaw Planks in Battle Royale!
-      kind = 'seesaw';
-      const axis: 'x' | 'z' = i === 13 ? 'x' : 'z';
-      w = axis === 'x' ? 5.2 : 3.6;
-      d = axis === 'z' ? 5.2 : 3.6;
-      color = '#ff9f1c';
-      extra.seesawAxis = axis;
-      extra.seesawAngle = 0;
-      extra.seesawVel = 0;
-      extra.seesawMaxAngle = 0.42;
-      extra.seesawTorque = 0;
-    } else if (i === 7 || i === 18 || i === 25) {
-      // Bright Bouncy Spring Trampolines in Royale!
-      kind = 'trampoline';
-      w = 4.35;
-      d = 4.35;
-      color = '#ff4d94';
-      extra.boostPower = 18.2;
-    } else if (i === 6 || i === 14 || i === 20 || i === 27) {
-      kind = 'boost';
-      w = 4.3;
-      d = 4.3;
-      color = '#ffca28';
-      extra.boostPower = 16.9;
-    } else if (i > 3 && (i % 5 === 0 || i === 16 || i === 26)) {
-      kind = 'disappearing';
-      w = 3.85;
-      d = 3.85;
-      color = '#f43f5e';
-      extra.vanishShakeSec = 0.78;
-    } else if (i > 1 && i % 3 === 0) {
-      kind = 'moving';
-      w = 4.0;
-      d = 3.85;
-      color = '#ffd166';
-      extra.moveAxis = i % 2 === 0 ? 'x' : 'z';
-      extra.moveAmp = 2.35;
-      extra.moveSpeed = 1.55;
-      extra.movePhase = i * 0.8;
-    }
-
-    platforms.push(makePlatform(nextId++, kind, px, curY, pz, w, 0.9, d, color, extra));
-
-    // Active rotating sweeper beams on key decks
-    if (i === 5 || i === 12 || i === 17 || i === 23 || i === 29) {
-      windmills.push({
-        id: windmills.length,
-        x: px,
-        y: curY + 1.05,
-        z: pz,
-        radius: 2.95,
-        speed: (i % 2 === 0 ? 1 : -1) * (2.25 + (i / totalSteps) * 0.75),
-        angle: i,
-        knockback: 13.0,
-      });
-    } else if (
-      kind === 'normal' &&
-      !isFinalStep &&
-      (i === 3 || i === 8 || i === 13 || i === 19 || i === 28 || i === 30)
-    ) {
-      const offAng = angle + (i % 2 === 0 ? 0.9 : -0.9);
-      bumpers.push({
-        id: bumpers.length,
-        x: px + Math.cos(offAng) * 0.92,
-        y: curY + 0.45,
-        z: pz + Math.sin(offAng) * 0.92,
-        radius: 0.58,
-        height: 1.38,
-        bouncePower: 13.4,
-        color: i % 2 === 0 ? '#ff3d7f' : '#00e5ff',
-        hitAnim: 0,
-      });
-    }
-
-    // Playful Royale Power-Up Pickups (Shield Bubble & Rainbow Speed Fizz)
-    if (i === 4 || i === 10 || i === 15 || i === 21 || i === 28) {
-      powerUps.push({
-        id: powerUps.length,
-        kind: powerUps.length % 2 === 0 ? 'shield_bubble' : 'rainbow_fizz',
-        x: px,
-        y: curY + 0.45 + 1.35,
-        z: pz,
-        collected: false,
-        respawnTimer: 0,
-      });
-    }
-
-    prevX = px;
-    prevZ = pz;
-  }
-
-  // 3 Risk-Reward Inner-Chord Shortcut Pads in Battle Royale!
-  const royaleShortcuts: PlatformDef[] = [];
-  for (const sIdx of [4, 13, 23]) {
-    const pFrom = platforms[sIdx];
-    const pTo = platforms[sIdx + 2];
-    if (!pFrom || !pTo) continue;
-    const midX = (pFrom.x + pTo.x) * 0.5;
-    const midZ = (pFrom.z + pTo.z) * 0.5;
-    const inLen = Math.hypot(midX, midZ + 1.5) || 1;
-    const sx = midX - (midX / inLen) * 2.3;
-    const sz = midZ - ((midZ + 1.5) / inLen) * 2.3;
-    const sy = (pFrom.y + pTo.y) * 0.5 + 0.18;
-    const isBoost = sIdx !== 13;
-    royaleShortcuts.push(
-      makePlatform(
-        nextId++,
-        isBoost ? 'boost' : 'moving',
-        sx,
-        sy,
-        sz,
-        2.5,
-        0.8,
-        2.5,
-        isBoost ? '#ffca28' : '#06b6d4',
-        isBoost
-          ? { isShortcut: true, boostPower: 17.8 }
-          : {
-              isShortcut: true,
-              moveAxis: 'x',
-              moveAmp: 1.45,
-              moveSpeed: 1.85,
-              movePhase: sIdx,
-            },
-      ),
-    );
-  }
-  if (royaleShortcuts.length > 0 && platforms.length >= 2) {
-    platforms.splice(platforms.length - 1, 0, ...royaleShortcuts);
-  }
-
-  const geysers: JetGeyserDef[] = [];
-  const popUpPads: PopUpPadDef[] = [];
-  const pendulums: PendulumDef[] = [];
-  const shockwaves: ShockwaveEmitterDef[] = [];
-  const royaleMainOnly = platforms.filter((p) => !p.isShortcut);
-  // Turn 2 mid-upper normal platforms into Sky Conveyors pointing along the climb path!
-  for (const cIdx of [9, 21]) {
-    const cp = royaleMainOnly[cIdx];
-    const cpNext = royaleMainOnly[cIdx + 1];
-    if (cp && cpNext && cp.kind === 'normal') {
-      const cdx = cpNext.x - cp.x;
-      const cdz = cpNext.z - cp.z;
-      const clen = Math.hypot(cdx, cdz) || 1;
-      cp.kind = 'conveyor';
-      cp.color = '#22d3ee';
-      cp.conveyorDirX = cdx / clen;
-      cp.conveyorDirZ = cdz / clen;
-      cp.conveyorSpeed = 5.4;
-    }
-  }
-  populateExcitingFeatures({
-    mainOnly: royaleMainOnly,
-    windmills,
-    windRings,
-    geysers,
-    popUpPads,
-    zipRingCount: 4,
-    geyserCount: 3,
-    popUpPadCount: 3,
-    rotSpeedBase: 2.5,
-    minStep: 5,
-  });
-  populateNewObstacles({
-    mainOnly: royaleMainOnly,
-    windmills,
-    bumpers,
-    popUpPads,
-    pendulums,
-    shockwaves,
-    pendulumCount: 2,
-    pendulumSpeed: 2.15,
-    pendulumKnockback: 13.0,
-    shockwaveCount: 2,
-    shockwavePeriod: 2.65,
-    minStep: 8,
-  });
-  const mysteryCrates: MysteryCrateDef[] = [];
-  const rainbowGates: RainbowGateDef[] = [];
-  populateFunFeatures({
-    mainOnly: royaleMainOnly,
-    windmills,
-    bumpers,
-    powerUps,
-    windRings,
-    geysers,
-    popUpPads,
-    pendulums,
-    shockwaves,
-    mysteryCrates,
-    rainbowGates,
-    crateCount: 3,
-    rainbowGateCount: 3,
-    minStep: 6,
-  });
-
-  const summitW = 8.0;
-  const summitH = 1.2;
-  const summitD = 8.0;
-  const summitPos = computeSummitPlacement(platforms, -1.5, summitW, summitH, summitD, 1.2, 1.38, 1);
-  platforms.push(
-    makePlatform(nextId++, 'summit', summitPos.x, summitPos.y, summitPos.z, summitW, summitH, summitD, '#ffd166'),
-  );
-
-  // 15 spawn slots arranged neatly on the starting deck facing -Z
-  const spawnPoints: { x: number; y: number; z: number }[] = [];
-  // Local player in front-center with clear sightline!
-  spawnPoints.push({ x: 0, y: 1.25, z: -1.8 });
-  for (let i = 1; i < 15; i++) {
-    const row = Math.floor((i - 1) / 5);
-    const col = (i - 1) % 5;
-    spawnPoints.push({
-      x: (col - 2) * 2.2 + (row % 2 === 0 ? 0.35 : -0.35),
-      y: 1.25,
-      z: 0.6 + row * 2.1,
-    });
-  }
-
-  return {
-    mode: 'royale',
-    stageId: 0,
-    arenaId: 'golden_cloudlands',
-    checkpointCount: 2,
-    platforms,
-    windmills,
-    bumpers,
-    stars: [],
-    powerUps,
-    windRings,
-    geysers,
-    popUpPads,
-    pendulums,
-    shockwaves,
-    mysteryCrates,
-    rainbowGates,
-    comboFeverEnabled: true,
-    starfallEnabled: true,
-    crownPos: { x: summitPos.x, y: summitPos.y + 2.1, z: summitPos.z },
-    spawnPoints,
-    lavaEnabled: true,
-    lavaDelay: 3.4,
-    lavaSpeed: 1.62,
-    summitHeight: summitPos.y,
-  };
-}
-
-/**
- * Date-seeded Daily Rotating Sky Challenge tower with custom hazard layouts
- * tailored to today's active modifiers.
- */
 export function buildDailyChallengeLevel(challenge: {
   dateKey: string;
   seed: number;

@@ -271,7 +271,7 @@ function lerpNum(a: number, b: number, t: number): number {
 export function computeTargetWeatherState(
   out: BlendedWeatherState,
   arena: ArenaTheme,
-  mode: 'lobby' | 'mission' | 'royale' | 'daily',
+  mode: 'lobby' | 'mission' | 'daily',
   stageId: number,
   altitudeRatio: number,
   elapsed: number,
@@ -281,8 +281,17 @@ export function computeTargetWeatherState(
   let presetB: WeatherPreset;
   let blend = 0;
 
-  if (forcedWeather) {
-    presetA = WEATHER_PRESETS[forcedWeather];
+  // Expansion arenas own their sky: Thunderstorm Skyway is always stormy,
+  // Frostbite Glacier and Candy Bounce Kingdom keep clear skies tinted by their own palette.
+  const signatureWeather: WeatherId | null =
+    arena.islandStyle === 'storm'
+      ? 'stormy_rain'
+      : arena.islandStyle === 'glacier' || arena.islandStyle === 'candy'
+        ? 'golden_sunset'
+        : null;
+
+  if (forcedWeather || (signatureWeather && mode !== 'lobby')) {
+    presetA = WEATHER_PRESETS[(forcedWeather ?? signatureWeather)!];
     presetB = presetA;
     blend = 0;
   } else if (mode === 'lobby') {
@@ -292,7 +301,7 @@ export function computeTargetWeatherState(
   } else {
     // Stage-seeded starting weather (Stage 1 -> Golden Sunset, Stage 2 -> Stormy Rain, Stage 3 -> Starry Night)
     // Battle Royale always starts in Golden Hour Sunset and ascends through Storm -> Starry Night.
-    const startOffset = mode === 'royale' ? 0 : (Math.max(1, stageId) - 1) % WEATHER_CYCLE.length;
+    const startOffset = (Math.max(1, stageId) - 1) % WEATHER_CYCLE.length;
     const altClamped = Math.max(0, Math.min(1, altitudeRatio));
     // Climbing from 0% -> 100% altitude traverses 2 full weather transitions (all 3 variants!),
     // plus a gentle slow time drift (~1 full weather step every 42s) so the sky feels alive even if paused mid-tower.
@@ -312,8 +321,9 @@ export function computeTargetWeatherState(
 
   // Keep subtle arena tint influence (~14%) on sky/clouds so high-tier arenas retain personality
   // while keeping each weather variant unmistakable.
-  const arenaSkyWeight = mode === 'lobby' ? 0.16 : 0.14;
-  const arenaLightWeight = 0.10;
+  const ownsSky = signatureWeather !== null && mode !== 'lobby';
+  const arenaSkyWeight = ownsSky ? (arena.islandStyle === 'storm' ? 0.55 : 0.88) : mode === 'lobby' ? 0.16 : 0.14;
+  const arenaLightWeight = ownsSky ? (arena.islandStyle === 'storm' ? 0.4 : 0.7) : 0.10;
 
   lerpColorWithArena(out.skyTop, presetA.skyTop, presetB.skyTop, blend, arena.skyTop, arenaSkyWeight);
   lerpColorWithArena(out.skyUpper, presetA.skyUpper, presetB.skyUpper, blend, arena.skyUpper, arenaSkyWeight);
