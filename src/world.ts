@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   ArenaId,
@@ -501,11 +502,22 @@ export class WorldRenderer {
     this.populateDistantIslands(theme);
   }
 
-  /** @param onFileDone called as each model finishes (done count, total) for the loading screen */
-  public async loadModels(onFileDone?: (done: number, total: number) => void): Promise<void> {
+  /**
+   * Two-phase model loading so the game appears fast:
+   *  1. The player's own climber + crown, star and clouds (what the first screen needs).
+   *  2. The other climbers stream in afterwards; anyone shown with a stand-in model is
+   *     re-dressed automatically as soon as their real model arrives.
+   * Models are meshopt-compressed (decoded by MeshoptDecoder).
+   * @param firstClimbers climber model indices to load in phase 1
+   * @param onFileDone called as each phase-1 file finishes (done count, total) for the loading screen
+   */
+  public async loadModels(firstClimbers: number[], onFileDone?: (done: number, total: number) => void): Promise<void> {
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const first = Array.from(new Set(firstClimbers.filter((i) => i >= 0 && i < 6)));
+    if (!first.length) first.push(0);
     const files = [
-      ...Array.from({ length: 6 }, (_, idx) => `assets/models/climber_${idx}.glb`),
+      ...first.map((idx) => `assets/models/climber_${idx}.glb`),
       'assets/models/summit_crown.glb',
       'assets/models/star_pickup.glb',
       'assets/models/cloud_cluster.glb',
@@ -520,28 +532,55 @@ export class WorldRenderer {
       ),
     );
 
-    for (let i = 0; i < 6; i++) {
+    first.forEach((modelIdx, i) => {
       const res = results[i];
-      if (res.status === 'fulfilled') {
-        this.climberTemplates[i] = res.value.scene;
-        this.enableShadows(res.value.scene, true, true);
-      }
-    }
-    this.climberTemplate = this.climberTemplates[0];
-
-    if (results[6].status === 'fulfilled') {
-      this.crownTemplate = results[6].value.scene;
+      if (res.status === 'fulfilled') this.registerClimberTemplate(modelIdx, res.value.scene);
+    });
+    const n = first.length;
+    if (results[n].status === 'fulfilled') {
+      this.crownTemplate = (results[n] as PromiseFulfilledResult<{ scene: THREE.Group }>).value.scene;
       this.enableShadows(this.crownTemplate, true, false);
     }
-    if (results[7].status === 'fulfilled') {
-      this.starTemplate = results[7].value.scene;
+    if (results[n + 1].status === 'fulfilled') {
+      this.starTemplate = (results[n + 1] as PromiseFulfilledResult<{ scene: THREE.Group }>).value.scene;
       this.enableShadows(this.starTemplate, true, false);
     }
-    if (results[8].status === 'fulfilled') {
-      this.cloudTemplate = results[8].value.scene;
+    if (results[n + 2].status === 'fulfilled') {
+      this.cloudTemplate = (results[n + 2] as PromiseFulfilledResult<{ scene: THREE.Group }>).value.scene;
     }
 
     this.populateClouds();
+
+    // Phase 2: remaining climbers in the background, one at a time to keep bandwidth for gameplay
+    const rest = [0, 1, 2, 3, 4, 5].filter((i) => !first.includes(i));
+    void (async () => {
+      for (const modelIdx of rest) {
+        try {
+          const gltf = await loader.loadAsync(`assets/models/climber_${modelIdx}.glb`);
+          this.registerClimberTemplate(modelIdx, gltf.scene);
+          this.refreshStandInClimbers(modelIdx);
+        } catch {
+          // keep the stand-in model if a file fails
+        }
+      }
+    })();
+  }
+
+  private registerClimberTemplate(modelIdx: number, scene: THREE.Group): void {
+    this.climberTemplates[modelIdx] = scene;
+    this.enableShadows(scene, true, true);
+    if (!this.climberTemplate || modelIdx === 0) this.climberTemplate = scene;
+  }
+
+  /** Re-dress climbers that were drawn with a stand-in while their own model was still loading. */
+  private refreshStandInClimbers(loadedModelIdx: number): void {
+    for (const vis of this.climberVisuals.values()) {
+      const skin = SKINS[vis.skinId];
+      if (!skin || (skin.modelIndex ?? vis.skinId) !== loadedModelIdx) continue;
+      const skinId = vis.skinId;
+      vis.skinId = -1;
+      this.applySkinToVisual(vis, skinId);
+    }
   }
 
   public resize(): void {

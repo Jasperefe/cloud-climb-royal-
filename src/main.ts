@@ -250,12 +250,12 @@ class CloudClimbGame {
     const boot = (window as unknown as { __boot?: { progress(p: number, label?: string): void; finish(): void } }).__boot;
     boot?.progress(15, 'Building sky islands…');
     const labels = ['Dressing the climbers…', 'Polishing the crown…', 'Scattering stars…', 'Fluffing the clouds…'];
-    const [saved] = await Promise.all([
-      loadSaveData(),
-      this.world.loadModels((done, total) => {
-        boot?.progress(15 + (done / total) * 75, labels[Math.min(labels.length - 1, Math.floor((done / total) * labels.length))]);
-      }),
-    ]);
+    const saved = await loadSaveData();
+    boot?.progress(22, 'Building sky islands…');
+    const mySkin = SKINS[saved.selectedSkin] ?? SKINS[0];
+    await this.world.loadModels([mySkin.modelIndex ?? mySkin.id], (done, total) => {
+      boot?.progress(22 + (done / total) * 68, labels[Math.min(labels.length - 1, Math.floor((done / total) * labels.length))]);
+    });
     boot?.progress(94, 'Almost there…');
     this.save = saved;
     if (this.userToggledMute) {
